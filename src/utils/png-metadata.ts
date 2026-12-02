@@ -310,7 +310,7 @@ export async function createPngWithKleLayout(
   const metadata: PngMetadata = {
     ...additionalMetadata,
     'KLE-Layout': compressedLayout,
-    Software: 'Keyboard Layout Editor NG',
+    Software: 'KLE-CAD',
     'Creation-Time': new Date().toISOString(),
   }
 

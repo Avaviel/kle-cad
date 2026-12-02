@@ -4,46 +4,64 @@
       <div class="row">
         <div class="col-md-6">
           <div>
-            <strong>Keyboard Layout Editor NG</strong>{{ ' ' }}
-            <a
-              :href="versionUrl"
-              target="_blank"
-              class="text-decoration-none"
-              :title="versionTitle"
-            >
-              {{ versionText }}
-            </a>
+            <strong>KLE-CAD</strong>
+            <template v-if="commitUrl">
+              {{ ' ' }}
+              <a
+                :href="commitUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-decoration-none"
+                :title="`View commit ${shortSha} on GitHub`"
+              >
+                ({{ shortSha }})
+              </a>
+            </template>
           </div>
-          Successor of
-          <a
-            href="https://www.keyboard-layout-editor.com/"
-            target="_blank"
-            class="text-decoration-none"
-            >Keyboard Layout Editor
-          </a>
-          <br />
           Based on
-          <a href="https://github.com/adamws/kle-ng" target="_blank" class="text-decoration-none">
+          <a
+            href="https://github.com/adamws/kle-ng"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-decoration-none"
+          >
             kle-ng</a
           >
           (MIT)
+          <br />
+          Original
+          <a
+            href="https://www.keyboard-layout-editor.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-decoration-none"
+          >
+            Keyboard Layout Editor
+          </a>
         </div>
         <div class="col-md-6 text-end">
           <div class="footer-links">
-            <a href="https://github.com/Avaviel/kle-cad" target="_blank" class="text-decoration-none">
+            <a
+              :href="GITHUB_REPO_URL"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-decoration-none"
+            >
               Project GitHub</a
             ><br />
             <a
-              href="https://avaviel.github.io/kle-cad/about.html"
+              :href="aboutUrl"
               target="_blank"
+              rel="noopener noreferrer"
               class="text-decoration-none"
               data-testid="footer-how-it-works"
             >
               How it works</a
             ><br />
             <a
-              href="https://github.com/Avaviel/kle-cad/issues"
+              :href="`${GITHUB_REPO_URL}/issues`"
               target="_blank"
+              rel="noopener noreferrer"
               class="text-decoration-none"
             >
               Report Issues</a
@@ -56,22 +74,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import packageJson from '../../package.json'
 import { GITHUB_REPO_URL, commitUrl, shortSha } from '@/config/deployment'
 
-// Get version from package.json
-const version = packageJson.version
-
-// Preview builds point at the exact commit they were built from, everything else at the
-// release matching package.json (see src/config/deployment.ts)
-const versionUrl = computed(() => commitUrl ?? `${GITHUB_REPO_URL}/releases/tag/v${version}`)
-
-const versionText = computed(() => (commitUrl ? `v${version} (${shortSha})` : `v${version}`))
-
-const versionTitle = computed(() =>
-  commitUrl ? `View commit ${shortSha} on GitHub` : `View release v${version} on GitHub`,
-)
+const aboutUrl = `${import.meta.env.BASE_URL}about.html`
 </script>
 
 <style scoped>

@@ -1,24 +1,32 @@
-<div align="center">
+# KLE-CAD
 
-<a href="https://editor.keyboard-tools.xyz/#share=NrDeCIGNwLnBiAJgRgAwCZkENwBpwAusCAZmeXuDjAOwC++ApgM7S4QAesqAdOgKz5oceJDHjKREahmzwDcADFklRelUBmVQBY8nbn0FRi8LGfPz8i-qoBsqmqoAce8Fxi8BQk+IkLFAJyqaMEqVsjq7G4GXsYi5hYKiIwANq7unkbMALbEAE4A9gQA+oyQyGFU3ArgALq4YOAAnjFZuXCU1PwKAH4AOgB2AAauwgi+YpbgAISDlQACg5EIg1r4ACSDuvgApIM2+AB6g-b4AGSDjvgAVIMu+AAUg0H4AJSDqJTFgwC0lADUgwAvKMTAkzJ1YDR8AB3WDoBSAPg3AAw7AAIAEZYSAAa2YAAcsYx0q0FHiAOYAVzxdQaEDhMGQPG6+AIWHRqMAftSgkQTaAKACKlAA6pQAKKUABKlAAKpQAJqUACqlAAkpQAPKUAAKri6ClAg2AlDog1qrnpjOZ4AAPoM+n1iR5DN54uDIbRSWTEAMaY0LTwaFbIFg8cxUSkCjjueMJlMAIKUADKlAAIqpKABxSgACUoAClKABpSgAGV1sCtMEGAG5KA7BgByaNINCYHAskzkCj4ajQ8D09CGBSAVsJUYwBgRGHlHZkXQhwe3CCZZHIFAALArZIn1P3wof4QDnhKjmGuAJYkIhRMaiWMKABalAAGpQAMKUABqlAAQpQAHKUABZcsYCtAAeQZ8HwAA+QYeEoAB+QYAHpmwXd0+39QMFCPE9zyIHd9AZbRnWaWAfl4QM5xvXwpkAEaBfQgFoYHIkjrzQ2FYEZAQFEgAoJ0KNIon9bj8AKPECFPPjzU4-dwEADGJm15d1UA4mBbFk1C3R7KEFAU-ASB9IQCDyNICOiBkNBIpiWMouIYxohRACGgShAFGgShAGGgOpaiAA">
-  <img src="docs/public/keychron-q1-layout.png" alt="KLE-CAD keyboard layout example">
-</a>
+Browser-based keyboard layout editor with multi-module plate outline markers for CAD workflows.
 
-**[editor.keyboard-tools.xyz](https://editor.keyboard-tools.xyz/)**
+- **Editor:** [avaviel.com/kle-cad](https://avaviel.com/kle-cad) ([GitHub Pages](https://avaviel.github.io/kle-cad/))
+- **Companion DXF/CAD builder (YACB):** [avaviel.com/yacb](https://avaviel.com/yacb) ([GitHub Pages](https://avaviel.github.io/yacb/))
 
-A modern reimplementation of the [Keyboard Layout Editor](http://www.keyboard-layout-editor.com), designed for better user experience while maintaining compatibility with existing layouts — with built-in plate and PCB generators for the DIY keyboard community.
+## What it adds
 
-</div>
+- **Multi-module outlines:** Place corner markers (`Add Corner`) to split a board into separate plate modules, adjust per-module offset, corner rounding, and outline mode in the **Modules** tab, and preview the dashed plate outlines directly on the canvas.
+- **YACB handoff:** One-click **Send to YACB**, **Copy**, and **Paste** toolbar buttons for moving KLE JSON (including module metadata) straight into [YACB](https://avaviel.com/yacb) to generate DXF files for CAD and 3D printing.
+- **Standard KLE compatibility:** Imports and exports KLE JSON, QMK, VIA, Ergogen, PNG (with embedded layout), SVG, and HTML.
 
-## Resources
+## Development
 
-Full documentation is available at **[editor.keyboard-tools.xyz/docs](https://editor.keyboard-tools.xyz/docs)**
+```bash
+npm install
+npm run dev
+```
 
-**See also**:
+Run checks:
 
-- [KiCad plugin for automatic keyboard's key placement and routing](https://github.com/adamws/kicad-kbplacer)
-- [Modifying ergogen layouts without learning ergogen](https://adamws.github.io/modifying-ergogen-layouts-without-learning-ergogen/)
+```bash
+npm run type-check
+npx vitest run
+npm run lint
+npm run build-only
+```
 
-## Support
+## License & Attribution
 
-The best way to support this project is to **star this repository on GitHub** and share layouts using KLE-CAD share links — it helps others discover the project.
+MIT License. Based on [adamws/kle-ng](https://github.com/adamws/kle-ng) (MIT) and the original [Keyboard Layout Editor](https://www.keyboard-layout-editor.com/).

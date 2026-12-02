@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>From layout to printed plates</title>
+    <title>How KLE-CAD works</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -35,26 +35,33 @@
     </style>
   </head>
   <body>
-    <h1>Design a keyboard, print the plates</h1>
+    <h1>From keyboard layout to CAD and 3D printing</h1>
     <ol>
-      <li>Design your keyboard in the <a href="https://avaviel.com/kle-cad" target="_blank" rel="noopener noreferrer">KLE-CAD editor</a>.</li>
       <li>
-        Split the board into modules: Add Corner walks the outline of each
-        half or block, and the dashed line is the plate silhouette.
+        Lay out your keys in
+        <a href="https://avaviel.com/kle-cad" target="_blank" rel="noopener noreferrer">KLE-CAD</a>.
+        Use <strong>Add Corner</strong> to place outline markers around each
+        separate plate section, then tune each module's offset and corner
+        rounding in the <strong>Modules</strong> tab.
       </li>
       <li>
-        Take the layout to <a href="https://avaviel.com/yacb" target="_blank" rel="noopener noreferrer">YACB</a>:
-        copy it here, paste it there, and download DXF drawings (plates,
-        bosses, back-cut, hotswap) for Fusion 360.
+        Click <strong>Send to YACB</strong> (or copy the layout JSON and paste
+        it into
+        <a href="https://avaviel.com/yacb" target="_blank" rel="noopener noreferrer">YACB</a>)
+        to generate DXF plate drawings for each module.
+      </li>
+      <li>
+        Import the DXF files into your CAD tool (such as Fusion 360) to extrude
+        your plates and case parts for 3D printing or cutting.
       </li>
     </ol>
     <p>
-      Step-by-step video instructions are coming to
+      Build guides and demos on
       <a href="https://youtube.com/@avaviel" target="_blank" rel="noopener noreferrer">YouTube (@avaviel)</a>.
     </p>
     <p class="fine-print">
-      Also on GitHub Pages:
-      <a href="https://avaviel.github.io/kle-cad" target="_blank" rel="noopener noreferrer">KLE-CAD editor</a> ·
+      Direct GitHub Pages links:
+      <a href="https://avaviel.github.io/kle-cad" target="_blank" rel="noopener noreferrer">KLE-CAD</a> ·
       <a href="https://avaviel.github.io/yacb" target="_blank" rel="noopener noreferrer">YACB</a>
     </p>
   </body>

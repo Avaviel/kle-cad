@@ -205,7 +205,7 @@ export function useKeyboardExport() {
     return createPngWithKleLayout(basePngBlob, layoutData, {
       Title: keyboardStore.metadata.name || 'Keyboard Layout',
       Author: keyboardStore.metadata.author || '',
-      Description: 'Keyboard layout created with Keyboard Layout Editor NG',
+      Description: 'Keyboard layout created with KLE-CAD',
     })
   }
 

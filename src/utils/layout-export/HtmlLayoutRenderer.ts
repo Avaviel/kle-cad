@@ -114,7 +114,7 @@ export class HtmlLayoutRenderer implements LayoutRenderer {
     <div class="board">
       ${keysHtml}
     </div>
-    <p class="keyboard-footer">Created with <a href="https://editor.keyboard-tools.xyz/" target="_blank" rel="noopener">Keyboard Layout Editor NG</a></p>
+    <p class="keyboard-footer">Created with <a href="https://avaviel.com/kle-cad" target="_blank" rel="noopener noreferrer">KLE-CAD</a></p>
   </div>
 </body>
 </html>`

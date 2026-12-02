@@ -1,8 +1,7 @@
 // Which build of the editor is running, decided at build time.
 //
-// Only the preview workflow (.github/workflows/vercel-preview.yml) sets VITE_DEPLOY_ENV
-// and VITE_GIT_COMMIT_SHA. The production GitHub Pages build leaves both unset, so it
-// resolves to 'production'.
+// Preview builds set VITE_DEPLOY_ENV and VITE_GIT_COMMIT_SHA.
+// Production builds leave both unset and resolve to 'production'.
 
 export const GITHUB_REPO_URL = 'https://github.com/Avaviel/kle-cad'
 // URL to link to from a preview build so users can get to the production site

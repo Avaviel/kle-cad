@@ -51,7 +51,6 @@ import {
 } from '../utils/keyboard-transformations'
 import { applySanitizeFixes } from '../utils/sanitize'
 import { useFontStore } from './font'
-import { usePlateGeneratorStore } from './plateGenerator'
 import { svgCache } from '../utils/caches/SVGCache'
 import { parseCache } from '../utils/caches/ParseCache'
 import { imageCache } from '../utils/caches/ImageCache'
@@ -261,9 +260,6 @@ export const useKeyboardStore = defineStore('keyboard', () => {
 
     // Notify canvas of potential bounds changes
     notifyKeysModified()
-
-    // Notify plate generator of layout change
-    usePlateGeneratorStore().requestRegenerate()
   }
 
   /**
@@ -614,9 +610,6 @@ export const useKeyboardStore = defineStore('keyboard', () => {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('keys-modified'))
     }
-
-    // Notify plate generator of layout change
-    usePlateGeneratorStore().requestRegenerate()
   }
 
   const redo = () => {
@@ -634,9 +627,6 @@ export const useKeyboardStore = defineStore('keyboard', () => {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('keys-modified'))
     }
-
-    // Notify plate generator of layout change
-    usePlateGeneratorStore().requestRegenerate()
   }
 
   const updateKeyProperty = (key: Key, property: keyof Key, value: unknown) => {
@@ -1225,11 +1215,9 @@ export const useKeyboardStore = defineStore('keyboard', () => {
    * before the mutation leaves the top entry holding the pre-mutation state, so
    * the first undo appears to work but the second skips a whole step.
    *
-   * The ordering also puts the notifications in the right place for free:
-   * `saveState()` ends with `notifyKeysModified()` and `requestRegenerate()`, so
-   * running it after the mutation means the canvas recomputes its bounds and the
-   * plate preview regenerates against the new coordinates. That matters here in a
-   * way it doesn't for the legend tools, whose edits never move a key.
+   * The ordering also puts notifications in the right place: `saveState()` ends
+   * with `notifyKeysModified()`, so running it after the mutation ensures the
+   * canvas recomputes its bounds against the new coordinates.
    */
   const applySanitize = (ruleIds: readonly string[]) => {
     if (ruleIds.length === 0) return

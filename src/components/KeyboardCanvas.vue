@@ -1008,8 +1008,7 @@ const renderKeyboard = (options?: { skipContainerBackground?: boolean }) => {
       // Apply DPI scaling for background drawing
       ctx.scale(dpr, dpr)
 
-      // One flat gray field — no inner white keyboard plate. Skip on export
-      // so PNG/SVG keep a transparent surround.
+      // Fill with container background; skip on export to preserve transparency.
       if (!options?.skipContainerBackground) {
         const containerColor = containerRef.value
           ? getComputedStyle(containerRef.value).backgroundColor

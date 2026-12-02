@@ -14,7 +14,6 @@ import CanvasFooter from './components/CanvasFooter.vue'
 import CanvasHelpModal from './components/CanvasHelpModal.vue'
 import ToastContainer from './components/ToastContainer.vue'
 import AccountMenu from './components/AccountMenu.vue'
-import GitHubStarPopup from './components/GitHubStarPopup.vue'
 import TouchWarningBanner from './components/TouchWarningBanner.vue'
 import { useKeyboardStore } from '@/stores/keyboard'
 import { useAuthStore } from '@/stores/auth'
@@ -331,7 +330,7 @@ const isLayoutEditorSettingsOpen = ref(false)
             class="navbar-brand mb-0 flex-shrink-0 text-center text-md-start"
             :data-deployment="deploymentLabel"
           >
-            <strong>Keyboard Layout Editor NG</strong>
+            <strong>KLE-CAD</strong>
           </h1>
           <!-- On small screens: toolbar and account menu in same row -->
           <nav
@@ -517,9 +516,6 @@ const isLayoutEditorSettingsOpen = ref(false)
 
     <!-- Toast Notifications -->
     <ToastContainer />
-
-    <!-- GitHub Star Encouragement Popup -->
-    <GitHubStarPopup />
   </div>
 </template>
 

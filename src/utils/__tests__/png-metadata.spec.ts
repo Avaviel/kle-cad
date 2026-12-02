@@ -269,7 +269,7 @@ describe('png-metadata', () => {
 
       // Verify standard metadata is added
       const metadata = await extractMetadataFromPng(result)
-      expect(metadata).toHaveProperty('Software', 'Keyboard Layout Editor NG')
+      expect(metadata).toHaveProperty('Software', 'KLE-CAD')
       expect(metadata).toHaveProperty('Creation-Time')
     })
 
@@ -286,7 +286,7 @@ describe('png-metadata', () => {
 
       expect(metadata).toHaveProperty('Title', 'Test Layout')
       expect(metadata).toHaveProperty('Author', 'Test Author')
-      expect(metadata).toHaveProperty('Software', 'Keyboard Layout Editor NG')
+      expect(metadata).toHaveProperty('Software', 'KLE-CAD')
     })
   })
 

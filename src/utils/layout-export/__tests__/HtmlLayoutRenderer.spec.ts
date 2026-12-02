@@ -294,7 +294,8 @@ describe('HtmlLayoutRenderer', () => {
   it('includes a footer link to the editor', () => {
     const html = renderer.render(makeInput())
     expect(html).toContain('keyboard-footer')
-    expect(html).toContain('editor.keyboard-tools.xyz')
+    expect(html).toContain('https://avaviel.com/kle-cad')
+    expect(html).toContain('KLE-CAD')
   })
 
   it('handles an empty keys array gracefully', () => {
