@@ -1,9 +1,8 @@
 <template>
   <div class="modules-panel">
     <p class="text-muted small mb-3">
-      Each module is a separate plate section, such as a split half or numpad block. Outline offset
-      expands the plate silhouette outward from the switch-center corner markers, and outline
-      rounding fillets the corners.
+      Each module is its own plate section (a split half, numpad, etc.). Offset pushes the plate
+      edge out from the corner markers; rounding smooths the corners.
     </p>
 
     <div v-if="modules.length === 0" class="alert alert-info small mb-0">
@@ -64,7 +63,7 @@
               :max="50"
               :value-on-clear="DEFAULT_ZONE_SETTINGS.offset"
               size="compact"
-              title="Expand the plate outline outward from switch-center corner markers"
+              title="Distance to push the plate edge out from the corner markers"
               @change="(value: number | undefined) => onOffset(mod.zone, value, false)"
               @commit="(value: number | undefined) => onOffset(mod.zone, value, true)"
             />
