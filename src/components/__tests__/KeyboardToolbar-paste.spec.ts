@@ -9,7 +9,10 @@ const loadKLELayout = vi.fn()
 const loadKeyboard = vi.fn()
 
 vi.mock('@/stores/keyboard', () => ({
-  useKeyboardStore: () => ({ loadKLELayout, loadKeyboard }),
+  KeyboardMetadata: class KeyboardMetadata {
+    name = ''
+  },
+  useKeyboardStore: () => ({ loadKLELayout, loadKeyboard, metadata: {} }),
 }))
 
 vi.mock('@/stores/auth', () => ({
@@ -78,7 +81,7 @@ describe('KeyboardToolbar paste', () => {
     await flushPromises()
 
     expect(toast.showError).toHaveBeenCalledWith(
-      'Browser blocked clipboard access — paste into the JSON panel instead.',
+      'Browser blocked clipboard access. Paste into the JSON panel instead.',
       'Paste failed',
     )
     expect(loadKLELayout).not.toHaveBeenCalled()
@@ -102,4 +105,65 @@ describe('KeyboardToolbar paste', () => {
       expect.objectContaining({ duration: 2000 }),
     )
   })
-});
+
+  it('handles internal KLE JSON with missing meta safely', async () => {
+    const layout = { keys: [{ x: 0, y: 0, width: 1, height: 1, labels: ['A'] }] }
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn(), readText: vi.fn().mockResolvedValue(JSON.stringify(layout)) },
+      configurable: true,
+    })
+
+    await mountToolbar().find('[data-testid="button-paste-layout"]').trigger('click')
+    await flushPromises()
+
+    expect(loadKeyboard).toHaveBeenCalledTimes(1)
+    const arg = loadKeyboard.mock.calls[0]![0]
+    expect(arg.meta).toBeDefined()
+    expect(arg.keys).toHaveLength(1)
+    expect(toast.showSuccess).toHaveBeenCalledWith(
+      'Layout JSON pasted',
+      'Pasted',
+      expect.objectContaining({ duration: 2000 }),
+    )
+  })
+
+  it('handles QMK JSON pasted from clipboard', async () => {
+    const qmkLayout = {
+      keyboard_name: 'Test QMK',
+      layouts: {
+        LAYOUT: {
+          layout: [{ matrix: [0, 0], x: 0, y: 0 }],
+        },
+      },
+    }
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn(), readText: vi.fn().mockResolvedValue(JSON.stringify(qmkLayout)) },
+      configurable: true,
+    })
+
+    await mountToolbar().find('[data-testid="button-paste-layout"]').trigger('click')
+    await flushPromises()
+
+    expect(loadKeyboard).toHaveBeenCalledTimes(1)
+    expect(toast.showSuccess).toHaveBeenCalledWith(
+      'Layout JSON pasted',
+      'Pasted',
+      expect.objectContaining({ duration: 2000 }),
+    )
+  })
+
+  it('surfaces string exceptions thrown by kle-serial2', async () => {
+    loadKLELayout.mockImplementationOnce(() => {
+      throw 'Error: layout must be an array'
+    })
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn(), readText: vi.fn().mockResolvedValue('{"unexpected":true}') },
+      configurable: true,
+    })
+
+    await mountToolbar().find('[data-testid="button-paste-layout"]').trigger('click')
+    await flushPromises()
+
+    expect(toast.showError).toHaveBeenCalledWith('Error: layout must be an array', 'Paste failed')
+  })
+})

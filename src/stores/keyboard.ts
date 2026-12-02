@@ -38,6 +38,7 @@ import {
   isCorner,
   nextCornerIndex,
   nextNewZone,
+  pruneOrphanedZones,
   usedZones,
   zoneColor,
   type ZoneSettings,
@@ -51,6 +52,7 @@ import {
 } from '../utils/keyboard-transformations'
 import { applySanitizeFixes } from '../utils/sanitize'
 import { useFontStore } from './font'
+import { useLayoutEditorSettingsStore } from './layoutEditorSettings'
 import { svgCache } from '../utils/caches/SVGCache'
 import { parseCache } from '../utils/caches/ParseCache'
 import { imageCache } from '../utils/caches/ImageCache'
@@ -100,6 +102,7 @@ export interface KeyboardState {
 }
 
 export const useKeyboardStore = defineStore('keyboard', () => {
+  const layoutEditorSettingsStore = useLayoutEditorSettingsStore()
   const keys: Ref<Key[]> = ref([])
   const selectedKeys: Ref<Key[]> = ref([])
   const metadata: Ref<KeyboardMetadata> = ref(new KeyboardMetadata())
@@ -367,6 +370,7 @@ export const useKeyboardStore = defineStore('keyboard', () => {
     rec._zones = { ...rec._zones, [z]: next }
     metadata.value = { ...rec }
     if (persist) saveState()
+    else notifyKeysModified()
   }
 
   const deleteKeys = () => {
@@ -391,20 +395,35 @@ export const useKeyboardStore = defineStore('keyboard', () => {
       }
     })
 
-    // Auto-select the previous key for chained deletion
+    // Prune orphaned _zones metadata when a module's last corner is removed
+    pruneOrphanedZones(keys.value, metadata.value)
+
+    // Auto-select the next or previous selectable key for chained deletion
+    const canSelectKey = (key: Key) => layoutEditorSettingsStore.showCornerMarkers || !isCorner(key)
+    let nextSelected: Key | undefined
     if (keys.value.length > 0) {
-      // Select the key that's now at the position where the first deleted key was,
-      // or the previous key if we deleted the last key(s)
-      const newIndex = Math.min(minIndex, keys.value.length - 1)
-      const keyAtIndex = keys.value[newIndex]
-      if (keyAtIndex) {
-        selectedKeys.value = [keyAtIndex]
+      if (layoutEditorSettingsStore.showCornerMarkers) {
+        nextSelected = keys.value[Math.min(minIndex, keys.value.length - 1)]
       } else {
-        selectedKeys.value = []
+        for (let i = Math.min(minIndex, keys.value.length - 1); i < keys.value.length; i++) {
+          const candidate = keys.value[i]
+          if (candidate && canSelectKey(candidate)) {
+            nextSelected = candidate
+            break
+          }
+        }
+        if (!nextSelected) {
+          for (let i = Math.min(minIndex, keys.value.length) - 1; i >= 0; i--) {
+            const candidate = keys.value[i]
+            if (candidate && canSelectKey(candidate)) {
+              nextSelected = candidate
+              break
+            }
+          }
+        }
       }
-    } else {
-      selectedKeys.value = []
     }
+    selectedKeys.value = nextSelected ? [nextSelected] : []
 
     saveState()
   }
@@ -423,12 +442,24 @@ export const useKeyboardStore = defineStore('keyboard', () => {
   }
 
   const selectAll = () => {
-    selectedKeys.value = [...keys.value]
+    selectedKeys.value = layoutEditorSettingsStore.showCornerMarkers
+      ? [...keys.value]
+      : keys.value.filter((key) => !isCorner(key))
   }
 
   const unselectAll = () => {
     selectedKeys.value = []
   }
+
+  watch(
+    () => layoutEditorSettingsStore.showCornerMarkers,
+    (shown) => {
+      if (!shown) {
+        selectedKeys.value = selectedKeys.value.filter((key) => !isCorner(key))
+        tempSelectedKeys.value = tempSelectedKeys.value.filter((key) => !isCorner(key))
+      }
+    },
+  )
 
   // Overlapping key selection popup actions
   const showKeySelectionPopup = (
@@ -662,7 +693,11 @@ export const useKeyboardStore = defineStore('keyboard', () => {
       hydrateCorners(keys.value)
       // Merge with defaults to ensure all standard properties exist
       const defaults = new KeyboardMetadata()
-      metadata.value = { ...defaults, ...JSON.parse(JSON.stringify(keyboard.meta)) }
+      const incomingMeta =
+        keyboard.meta && typeof keyboard.meta === 'object'
+          ? JSON.parse(JSON.stringify(keyboard.meta))
+          : {}
+      metadata.value = { ...defaults, ...incomingMeta }
 
       // Apply font settings from CSS metadata if present
       const fontStore = useFontStore()

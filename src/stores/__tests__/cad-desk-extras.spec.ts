@@ -1,9 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+import { nextTick } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { Serial } from '@adamws/kle-serial'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { useKeyboardStore } from '../keyboard'
+import { useLayoutEditorSettingsStore } from '../layoutEditorSettings'
+import { isCorner } from '@/utils/cad-corners'
 
 /**
  * CAD desk JSON from the KLE CAD fork. kle-serial2 keeps unknown *metadata*
@@ -85,5 +88,58 @@ describe('CAD desk extras vs kle-serial2', () => {
     expect(compact).toContain('"_z"')
     expect(compact).toContain('"_zi"')
     expect(compact).toContain('_zones')
+  })
+
+  it('excludes corner markers from selectAll, deleteKeys auto-select, and deselects them when hidden', async () => {
+    const store = useKeyboardStore()
+    const settings = useLayoutEditorSettingsStore()
+    settings.showCornerMarkers = true
+    store.clearLayout()
+    store.addKey()
+    store.addCorner(1)
+    store.addKey()
+
+    const [k1, corner, k2] = store.keys
+    expect(isCorner(corner)).toBe(true)
+
+    // Select corner, then hide markers -> corner is deselected
+    store.selectKey(corner!)
+    expect(store.selectedKeys).toEqual([corner])
+    settings.showCornerMarkers = false
+    await nextTick()
+    expect(store.selectedKeys).toEqual([])
+
+    // Ctrl+A while markers are hidden only selects regular keys
+    store.selectAll()
+    expect(store.selectedKeys).toEqual([k1, k2])
+
+    // Deleting k1 auto-selects k2, skipping the hidden corner at index 0
+    store.selectKey(k1!)
+    store.deleteKeys()
+    expect(store.selectedKeys).toEqual([k2])
+    expect(store.keys.includes(corner!)).toBe(true)
+  })
+
+  it('prunes orphaned _zones metadata when a module loses its last corner', () => {
+    const store = useKeyboardStore()
+    store.clearLayout()
+    store.addCorner(1)
+    store.addCorner(2)
+    store.updateZoneSetting(1, { name: 'Left' })
+    store.updateZoneSetting(2, { name: 'Right' })
+
+    const zone2Corner = store.keys.find((k) => (k as { _z?: number })._z === 2)!
+    store.selectKey(zone2Corner)
+    store.deleteKeys()
+
+    const zones = (store.metadata as { _zones?: Record<string, unknown> })._zones
+    expect(zones).toBeDefined()
+    expect(Object.keys(zones || {})).toEqual(['1'])
+
+    const zone1Corner = store.keys.find((k) => (k as { _z?: number })._z === 1)!
+    store.selectKey(zone1Corner)
+    store.deleteKeys()
+
+    expect((store.metadata as { _zones?: Record<string, unknown> })._zones).toBeUndefined()
   })
 })

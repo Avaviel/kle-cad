@@ -1,9 +1,9 @@
 <template>
   <div class="modules-panel">
     <p class="text-muted small mb-3">
-      Each module is one plate island: a half, a numpad block, or an extra. The name is saved in
-      the JSON as <code>_zones.N.name</code>, so Copy / Paste keeps it. Outline offset grows the
-      silhouette from the corner markers (0 looks inset). Rounding fillets the outline.
+      Each module is a separate plate section, such as a split half or numpad block. Outline offset
+      expands the plate silhouette outward from the switch-center corner markers, and outline
+      rounding fillets the corners.
     </p>
 
     <div v-if="modules.length === 0" class="alert alert-info small mb-0">
@@ -53,28 +53,38 @@
           </div>
 
           <div>
-            <label class="form-label small mb-1">Outline offset (mm)</label>
+            <label class="form-label small mb-1" :for="`module-offset-${mod.zone}`"
+              >Outline offset (mm)</label
+            >
             <CustomNumberInput
+              :id="`module-offset-${mod.zone}`"
               :model-value="mod.offset"
-              :step="0.05"
+              :step="0.5"
               :min="-50"
               :max="50"
+              :value-on-clear="DEFAULT_ZONE_SETTINGS.offset"
               size="compact"
-              title="Grow the silhouette out from the corner markers"
-              @change="(value: number | undefined) => onOffset(mod.zone, value)"
+              title="Expand the plate outline outward from switch-center corner markers"
+              @change="(value: number | undefined) => onOffset(mod.zone, value, false)"
+              @commit="(value: number | undefined) => onOffset(mod.zone, value, true)"
             />
           </div>
 
           <div>
-            <label class="form-label small mb-1">Outline rounding (mm)</label>
+            <label class="form-label small mb-1" :for="`module-fillet-${mod.zone}`"
+              >Outline rounding (mm)</label
+            >
             <CustomNumberInput
+              :id="`module-fillet-${mod.zone}`"
               :model-value="mod.fillet"
-              :step="0.05"
+              :step="0.5"
               :min="0"
               :max="50"
+              :value-on-clear="0"
               size="compact"
               title="Fillet radius at each outline corner"
-              @change="(value: number | undefined) => onFillet(mod.zone, value)"
+              @change="(value: number | undefined) => onFillet(mod.zone, value, false)"
+              @commit="(value: number | undefined) => onFillet(mod.zone, value, true)"
             />
           </div>
         </div>
@@ -84,12 +94,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { useKeyboardStore } from '@/stores/keyboard'
 import CustomNumberInput from './CustomNumberInput.vue'
 import {
   cornersInZone,
-  ensureZoneMeta,
+  DEFAULT_ZONE_SETTINGS,
   getZoneSettings,
   usedZones,
   zoneColor,
@@ -110,16 +120,6 @@ const modules = computed(() => {
   })
 })
 
-watch(
-  modules,
-  (list) => {
-    for (const mod of list) {
-      ensureZoneMeta(keyboardStore.metadata, mod.zone)
-    }
-  },
-  { immediate: true },
-)
-
 const onNameInput = (zone: number, value: string) => {
   keyboardStore.updateZoneSetting(zone, { name: value }, false)
 }
@@ -132,14 +132,14 @@ const onShape = (zone: number, value: string) => {
   keyboardStore.updateZoneSetting(zone, { shape: value === 'path' ? 'path' : 'convex' })
 }
 
-const onOffset = (zone: number, value: number | undefined) => {
+const onOffset = (zone: number, value: number | undefined, persist: boolean) => {
   if (value == null || !Number.isFinite(value)) return
-  keyboardStore.updateZoneSetting(zone, { offset: value })
+  keyboardStore.updateZoneSetting(zone, { offset: value }, persist)
 }
 
-const onFillet = (zone: number, value: number | undefined) => {
+const onFillet = (zone: number, value: number | undefined, persist: boolean) => {
   if (value == null || !Number.isFinite(value)) return
-  keyboardStore.updateZoneSetting(zone, { fillet: Math.max(0, value) })
+  keyboardStore.updateZoneSetting(zone, { fillet: Math.max(0, value) }, persist)
 }
 </script>
 

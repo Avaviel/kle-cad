@@ -74,6 +74,12 @@
                     <strong>{{ totalDecalKeys }}</strong>
                   </td>
                 </tr>
+                <tr v-if="totalCornerMarkers > 0" class="table-active border-top">
+                  <td class="small align-middle"><strong>Module Corners</strong></td>
+                  <td class="small align-middle">
+                    <strong>{{ totalCornerMarkers }}</strong>
+                  </td>
+                </tr>
               </tbody>
             </table>
 
@@ -120,6 +126,13 @@
                   <td class="small align-middle"></td>
                   <td class="small align-middle">
                     <strong>{{ totalDecalKeys }}</strong>
+                  </td>
+                </tr>
+                <tr v-if="totalCornerMarkers > 0" class="table-active border-top">
+                  <td class="small align-middle"><strong>Module Corners</strong></td>
+                  <td class="small align-middle"></td>
+                  <td class="small align-middle">
+                    <strong>{{ totalCornerMarkers }}</strong>
                   </td>
                 </tr>
               </tbody>
@@ -305,6 +318,7 @@ import { ref, computed } from 'vue'
 import { useKeyboardStore, Key } from '@/stores/keyboard'
 import { calculateKeyboardDimensions } from '@/utils/keyboard-dimensions'
 import { isIsoEnter, isBigAssEnter, isNonRectangular } from '@/utils/key-utils'
+import { isCorner } from '@/utils/cad-corners'
 import KeyCentersTable from './KeyCentersTable.vue'
 import BiGrid3x3 from 'bootstrap-icons/icons/grid-3x3.svg'
 import BiDownload from 'bootstrap-icons/icons/download.svg'
@@ -335,19 +349,29 @@ const keyboardDimensions = computed(() => {
   return calculateKeyboardDimensions(keyboardStore.keys, spacingInfo.value)
 })
 
-// Calculate total keys
+// Exclude module corner markers from switch/keycap statistics
+const nonCornerKeys = computed(() => {
+  return keyboardStore.keys.filter((key) => !isCorner(key))
+})
+
+// Count module corner markers separately
+const totalCornerMarkers = computed(() => {
+  return keyboardStore.keys.filter((key) => isCorner(key)).length
+})
+
+// Calculate total keys (excluding module corner markers)
 const totalKeys = computed(() => {
-  return keyboardStore.keys.length
+  return nonCornerKeys.value.length
 })
 
 // Calculate total keys without decals
 const totalKeysWithoutDecals = computed(() => {
-  return keyboardStore.keys.filter((key) => !key.decal).length
+  return nonCornerKeys.value.filter((key) => !key.decal).length
 })
 
-// Calculate total decal keys
+// Calculate total decal keys (excluding module corner markers)
 const totalDecalKeys = computed(() => {
-  return keyboardStore.keys.filter((key) => key.decal).length
+  return nonCornerKeys.value.filter((key) => key.decal).length
 })
 
 // Helper function to format key size with special key detection
@@ -390,7 +414,7 @@ const keysBySize = computed(() => {
   const regularSizeMap = new Map<string, number>()
   const decalSizeMap = new Map<string, number>()
 
-  keyboardStore.keys.forEach((key) => {
+  nonCornerKeys.value.forEach((key) => {
     const size = formatKeySize(key)
     if (key.decal) {
       decalSizeMap.set(size, (decalSizeMap.get(size) || 0) + 1)
@@ -426,7 +450,7 @@ const keysBySizeAndColor = computed(() => {
   const regularMap = new Map<string, number>()
   const decalMap = new Map<string, number>()
 
-  keyboardStore.keys.forEach((key) => {
+  nonCornerKeys.value.forEach((key) => {
     const size = formatKeySize(key)
     const color = getKeyColor(key)
     const key_combo = `${size}|||${color}`
@@ -467,7 +491,7 @@ const keysBySizeAndColor = computed(() => {
 const formatNum = (n: number): string => n.toFixed(6).replace(/\.?0+$/, '')
 
 const downloadCsv = () => {
-  const keys = keyboardStore.keys.filter((key) => {
+  const keys = nonCornerKeys.value.filter((key) => {
     if (key.ghost && !exportIncludeGhost.value) return false
     if (key.decal && !exportIncludeDecal.value) return false
     return true

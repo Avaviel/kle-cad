@@ -103,6 +103,7 @@ Events:
 import { computed, ref } from 'vue'
 import { useKeyboardStore, type Key } from '@/stores/keyboard'
 import { getKeyCenter, getKeyCenterMm } from '@/utils/keyboard-geometry'
+import { isCorner } from '@/utils/cad-corners'
 import BiGrid3x3 from 'bootstrap-icons/icons/grid-3x3.svg'
 import BiArrowDownUp from 'bootstrap-icons/icons/arrow-down-up.svg'
 import BiSortNumericDown from 'bootstrap-icons/icons/sort-numeric-down.svg'
@@ -155,11 +156,13 @@ const formatCoordinate = (value: number): string => {
  */
 const keyCenters = computed(() => {
   const isMm = props.units === 'mm'
-  const items = keyboardStore.keys.map((key, index) => ({
-    key,
-    center: isMm ? getKeyCenterMm(key, props.spacing.x, props.spacing.y) : getKeyCenter(key),
-    originalIndex: index,
-  }))
+  const items = keyboardStore.keys
+    .filter((key) => !isCorner(key))
+    .map((key, index) => ({
+      key,
+      center: isMm ? getKeyCenterMm(key, props.spacing.x, props.spacing.y) : getKeyCenter(key),
+      originalIndex: index,
+    }))
 
   // Apply sorting
   return items.sort((a, b) => {

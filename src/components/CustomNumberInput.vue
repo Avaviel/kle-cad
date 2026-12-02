@@ -9,6 +9,7 @@
     }"
   >
     <input
+      :id="id"
       ref="inputRef"
       :value="displayValue"
       @input="handleInput"
@@ -73,6 +74,9 @@ import BiChevronUp from 'bootstrap-icons/icons/chevron-up.svg'
  * @interface Props
  */
 interface Props {
+  /** Optional HTML id applied directly to the inner input element */
+  id?: string
+
   /** The current numeric value of the input, undefined for empty values */
   modelValue: number | undefined
 

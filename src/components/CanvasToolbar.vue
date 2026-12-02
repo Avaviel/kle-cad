@@ -332,20 +332,23 @@ const executeExtraTool = (tool: ExtraTool) => {
 }
 
 onMounted(() => {
-  // Setup ResizeObserver to switch between layouts based on available height
+  // Single-column layout needs ~670px to fit Edit, Modules, Tools, and History
+  // without clipping. Switch to 2-column mode whenever the container is shorter.
+  const SINGLE_COLUMN_MIN_HEIGHT = 680
+  const updateColumns = (availableHeight: number) => {
+    if (availableHeight > 0 && availableHeight < SINGLE_COLUMN_MIN_HEIGHT) {
+      toolbarColumns.value = 2
+    } else if (availableHeight >= SINGLE_COLUMN_MIN_HEIGHT) {
+      toolbarColumns.value = 1
+    }
+  }
+
   if (toolbarRef.value) {
+    updateColumns(toolbarRef.value.clientHeight)
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0]
       if (!entry) return
-      const availableHeight = entry.contentRect.height
-      // 530 matches the default layout-editor height. Going higher (e.g. 620
-      // after adding Corners) forces 2-column mode, which is 70px wider and
-      // breaks canvas screenshot tests (expected 1836px, got 1766px).
-      if (availableHeight < 530) {
-        toolbarColumns.value = 2
-      } else {
-        toolbarColumns.value = 1
-      }
+      updateColumns(entry.contentRect.height)
     })
     resizeObserver.observe(toolbarRef.value)
 

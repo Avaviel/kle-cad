@@ -19,8 +19,6 @@
         <span class="d-inline d-sm-none">Layouts</span>
       </button>
 
-      <!-- Full-layout JSON, same companion path as YACB Copy layout / Paste layout.
-           Own group so it is not a fourth Import/Export/Share action. -->
       <div class="btn-group layout-clipboard-group" role="group" aria-label="Layout JSON clipboard">
         <a
           class="btn btn-outline-primary"
@@ -28,7 +26,7 @@
           :href="YACB_URL"
           target="_blank"
           rel="noopener noreferrer"
-          title="Copy your keyboard and go to the layout tool, YACB"
+          title="Copy layout JSON and open YACB"
           @click.prevent="sendToYacb"
         >
           Send to YACB <BiBoxArrowUpRight class="bi" aria-hidden="true" />
@@ -290,10 +288,14 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { useKeyboardStore, type Keyboard } from '@/stores/keyboard'
+import LZString from 'lz-string'
+import { useKeyboardStore, type Keyboard, KeyboardMetadata } from '@/stores/keyboard'
 import presetsMetadata from '@/data/presets.json'
 import { toast } from '@/composables/useToast'
 import { parseJsonString, stringifyWithRounding } from '@/utils/serialization'
+import { isQmkFormat, convertQmkToKle } from '@/utils/qmk-import'
+import { isViaFormat, convertViaToKle } from '@/utils/via-import'
+import type { ExtendedKeyboardMetadata } from '@/utils/json-layout-processor'
 import { useKeyboardExport } from '@/composables/useKeyboardExport'
 import { useKeyboardImport } from '@/composables/useKeyboardImport'
 import UrlImportModal from './UrlImportModal.vue'
@@ -365,6 +367,41 @@ const showMyLayoutsModal = ref(false)
 const showViaImportModal = ref(false)
 const showShortLinkConfirmModal = ref(false)
 
+const copyViaExecCommand = (text: string): boolean => {
+  if (typeof document === 'undefined' || typeof document.execCommand !== 'function') {
+    return false
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  textarea.style.pointerEvents = 'none'
+  document.body.appendChild(textarea)
+  textarea.select()
+  let copied = false
+  try {
+    copied = document.execCommand('copy')
+  } catch {
+    copied = false
+  } finally {
+    document.body.removeChild(textarea)
+  }
+  return copied
+}
+
+const copyTextToClipboard = async (text: string): Promise<boolean> => {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // Fall through to execCommand fallback (e.g. iframe clipboard-write restriction)
+    }
+  }
+  return copyViaExecCommand(text)
+}
+
 // Full layout JSON clipboard (not selected-key Ctrl+C / Ctrl+V)
 const copyLayout = async () => {
   try {
@@ -375,16 +412,16 @@ const copyLayout = async () => {
       return
     }
 
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(text)
+    const copied = await copyTextToClipboard(text)
+    if (copied) {
       toast.showSuccess('Layout JSON copied to clipboard', 'Copied', { duration: 2000 })
       return
     }
 
-    toast.showInfo('Copy this layout JSON: ' + text, 'Layout JSON', {
-      duration: 10000,
-      showCloseButton: true,
-    })
+    toast.showError(
+      'Clipboard access was blocked. Copy the layout from the JSON panel instead.',
+      'Copy failed',
+    )
   } catch (error) {
     console.error('Error copying layout JSON:', error)
     toast.showError('Please try again.', 'Copy failed')
@@ -393,22 +430,29 @@ const copyLayout = async () => {
 
 const YACB_URL = 'https://avaviel.com/yacb'
 
-// Trial name for the companion layout tool (Yet Another CAD Builder):
-// copy the keyboard here, then open YACB ready to paste.
 const sendToYacb = async () => {
+  let text = ''
   try {
     const data = keyboardStore.getSerializedData('kle')
-    const text = stringifyWithRounding(data, 2)
-    if (!text || !navigator.clipboard || !navigator.clipboard.writeText) {
-      toast.showError('Copy your layout first, then open YACB.', 'Copy failed')
-      return
-    }
-    await navigator.clipboard.writeText(text)
-    toast.showSuccess('Layout copied, paste it in YACB', 'Copied', { duration: 2000 })
-    window.open(YACB_URL, '_blank', 'noopener,noreferrer')
+    text = stringifyWithRounding(data, 2)
   } catch (error) {
-    console.error('Error copying layout for YACB:', error)
-    toast.showError('Please try again.', 'Copy failed')
+    console.error('Error serializing layout for YACB:', error)
+  }
+
+  // Start clipboard copy while document has focus, then open YACB synchronously
+  // in the click handler so browsers keep user-gesture activation.
+  const copyPromise = text ? copyTextToClipboard(text) : Promise.resolve(false)
+  window.open(YACB_URL, '_blank', 'noopener,noreferrer')
+
+  const copied = await copyPromise
+  if (copied) {
+    toast.showSuccess('Layout copied. Paste it in YACB.', 'Copied', { duration: 2500 })
+  } else {
+    toast.showInfo(
+      'Opened YACB. Copy the layout from the JSON panel if clipboard was blocked.',
+      'Opened YACB',
+      { duration: 5000 },
+    )
   }
 }
 
@@ -426,30 +470,46 @@ const pasteLayout = async () => {
     }
 
     const data = parseJsonString(text)
-    if (
+    if (isQmkFormat(data)) {
+      const keyboard = convertQmkToKle(data)
+      keyboardStore.loadKeyboard(keyboard)
+    } else if (isViaFormat(data)) {
+      const kleData = convertViaToKle(data)
+      keyboardStore.loadKLELayout(kleData)
+      if (keyboardStore.metadata) {
+        const viaCopy = JSON.parse(JSON.stringify(data as Record<string, unknown>))
+        const layouts = viaCopy.layouts as Record<string, unknown> | undefined
+        if (layouts) delete layouts.keymap
+        ;(keyboardStore.metadata as ExtendedKeyboardMetadata)._kleng_via_data =
+          LZString.compressToBase64(JSON.stringify(viaCopy))
+      }
+    } else if (
       data &&
       typeof data === 'object' &&
       !Array.isArray(data) &&
-      'keys' in (data as Record<string, unknown>)
+      Array.isArray((data as Record<string, unknown>).keys)
     ) {
-      keyboardStore.loadKeyboard(data as Keyboard)
+      const raw = data as { keys: Keyboard['keys']; meta?: KeyboardMetadata }
+      const meta =
+        raw.meta && typeof raw.meta === 'object' ? raw.meta : new KeyboardMetadata()
+      keyboardStore.loadKeyboard({ meta, keys: raw.keys })
     } else {
       keyboardStore.loadKLELayout(data)
     }
     toast.showSuccess('Layout JSON pasted', 'Pasted', { duration: 2000 })
   } catch (error) {
     console.error('Error pasting layout JSON:', error)
-    // Browsers gate clipboard reads behind a permission that can deny
-    // without prompting; point at the manual fallback instead of the
-    // raw DOMException text.
-    // Read name/message structurally: a real DOMException is not an instanceof Error.
+    // Read name/message structurally: DOMException may not be instanceof Error,
+    // and kle-serial2 throws plain strings on invalid input.
     const failure = error as { name?: unknown; message?: unknown } | null | undefined
     const message =
-      failure?.name === 'NotAllowedError'
-        ? 'Browser blocked clipboard access \u2014 paste into the JSON panel instead.'
-        : typeof failure?.message === 'string' && failure.message
-          ? failure.message
-          : 'Clipboard is not valid layout JSON'
+      typeof error === 'string' && error.trim()
+        ? error
+        : failure?.name === 'NotAllowedError'
+          ? 'Browser blocked clipboard access. Paste into the JSON panel instead.'
+          : typeof failure?.message === 'string' && failure.message
+            ? failure.message
+            : 'Clipboard is not valid layout JSON'
     toast.showError(message, 'Paste failed')
   }
 }

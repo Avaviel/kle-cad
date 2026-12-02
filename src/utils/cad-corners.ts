@@ -141,6 +141,27 @@ export function ensureZoneMeta(meta: KeyboardMetadata, zone: number): void {
   }
 }
 
+export function pruneOrphanedZones(keys: Key[], meta: KeyboardMetadata): void {
+  const rec = meta as KeyboardMetadata & { _zones?: Record<string, ZoneSettings> }
+  if (!rec._zones) return
+  const active = new Set(usedZones(keys).map(String))
+  let changed = false
+  const next: Record<string, ZoneSettings> = {}
+  for (const [z, settings] of Object.entries(rec._zones)) {
+    if (active.has(z)) {
+      next[z] = settings
+    } else {
+      changed = true
+    }
+  }
+  if (!changed) return
+  if (Object.keys(next).length === 0) {
+    delete rec._zones
+  } else {
+    rec._zones = next
+  }
+}
+
 /**
  * kle-serial2 will not emit _z/_zi. After compact serialize, stamp them onto
  * the property object that precedes each Z#.# legend so Copy/YACB get typed fields.

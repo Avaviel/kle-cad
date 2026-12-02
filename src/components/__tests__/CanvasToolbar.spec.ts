@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import CanvasToolbar from '../CanvasToolbar.vue'
@@ -196,6 +196,56 @@ describe('CanvasToolbar', () => {
       // Mirror tools should be disabled again
       expect(mirrorBtn.attributes('disabled')).toBeDefined()
       expect(mirrorDropdownBtn.attributes('disabled')).toBeDefined()
+    })
+  })
+
+  describe('responsive column layout', () => {
+    const OrigResizeObserver = globalThis.ResizeObserver
+
+    afterEach(() => {
+      globalThis.ResizeObserver = OrigResizeObserver
+    })
+
+    it('switches to 2-column mode at default 530px height and keeps all controls accessible', async () => {
+      let observerCallback: ResizeObserverCallback | null = null
+      globalThis.ResizeObserver = class MockResizeObserver implements ResizeObserver {
+        constructor(cb: ResizeObserverCallback) {
+          observerCallback = cb
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      }
+
+      const wrapper = mount(CanvasToolbar, {
+        global: {
+          plugins: [createPinia()],
+        },
+      })
+
+      const triggerHeight = async (height: number) => {
+        observerCallback!(
+          [{ contentRect: { height } } as ResizeObserverEntry],
+          {} as ResizeObserver,
+        )
+        await wrapper.vm.$nextTick()
+      }
+
+      await triggerHeight(530)
+      expect(wrapper.find('[data-testid="canvas-toolbar"]').attributes('style')).toContain(
+        'width: 140px',
+      )
+      expect(wrapper.find('button[title="Extra Tools"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="toolbar-undo"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="toolbar-redo"]').exists()).toBe(true)
+
+      await triggerHeight(700)
+      expect(wrapper.find('[data-testid="canvas-toolbar"]').attributes('style')).toContain(
+        'width: 70px',
+      )
+      expect(wrapper.find('button[title="Extra Tools"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="toolbar-undo"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="toolbar-redo"]').exists()).toBe(true)
     })
   })
 })

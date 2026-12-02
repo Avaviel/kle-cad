@@ -401,7 +401,7 @@ export class CanvasRenderer {
       )
     })
 
-    const sortedSelectedKeys = [...selectedKeys].sort((a, b) => {
+    const sortedSelectedKeys = [...drawableSelected].sort((a, b) => {
       return (
         (a.rotation_angle || 0) - (b.rotation_angle || 0) ||
         (a.rotation_x || 0) - (b.rotation_x || 0) ||
@@ -453,7 +453,7 @@ export class CanvasRenderer {
     previewKeys.forEach((key) => this.drawKey(key, false, false, undefined, false, true))
 
     // Draw rotation origin indicators on top of all keys for selected keys
-    selectedKeys.forEach((key) => {
+    drawableSelected.forEach((key) => {
       const hasRotation = key.rotation_angle && key.rotation_angle !== 0
       const hasNonZeroOrigin =
         (key.rotation_x && key.rotation_x !== 0) || (key.rotation_y && key.rotation_y !== 0)
@@ -463,8 +463,8 @@ export class CanvasRenderer {
     })
 
     // Draw rotation points if requested
-    if (showRotationPoints && selectedKeys.length > 0) {
-      this.drawRotationPoints(selectedKeys, hoveredRotationPointId, selectedRotationOrigin)
+    if (showRotationPoints && drawableSelected.length > 0) {
+      this.drawRotationPoints(drawableSelected, hoveredRotationPointId, selectedRotationOrigin)
     }
 
     this.ctx.restore()

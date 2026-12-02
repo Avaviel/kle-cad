@@ -253,6 +253,31 @@ describe('SummaryPanel', () => {
       expect(tableText).not.toContain('Regular Keys')
       expect(tableText).not.toContain('Decal Keys')
     })
+
+    it('should exclude module corner markers from key counts and show them separately', () => {
+      const corner1 = createKey({ width: 0.5, height: 0.5, width2: 0.5, height2: 0.5, decal: true })
+      ;(corner1 as Key & { _z?: number; _zi?: number })._z = 1
+      ;(corner1 as Key & { _z?: number; _zi?: number })._zi = 0
+      corner1.labels[4] = 'Z1.0'
+
+      const corner2 = createKey({ width: 0.5, height: 0.5, width2: 0.5, height2: 0.5, decal: true })
+      ;(corner2 as Key & { _z?: number; _zi?: number })._z = 1
+      ;(corner2 as Key & { _z?: number; _zi?: number })._zi = 1
+      corner2.labels[4] = 'Z1.1'
+
+      store.keys = [createKey({ decal: false }), createKey({ decal: false }), corner1, corner2]
+
+      const wrapper = mount(SummaryPanel, {
+        global: {
+          plugins: [pinia],
+        },
+      })
+
+      const tableText = wrapper.find('tbody').text()
+      expect(tableText).toContain('Total Keys2')
+      expect(tableText).not.toContain('0.5 × 0.5 (decal)')
+      expect(tableText).toContain('Module Corners2')
+    })
   })
 
   describe('Size and Color view', () => {
