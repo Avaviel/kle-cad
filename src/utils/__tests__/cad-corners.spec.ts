@@ -241,7 +241,7 @@ describe('cad-corners', () => {
     )
   })
 
-  it('buildZoneOutline preserves walked C-shaped and U-shaped outlines without sealing the opening', () => {
+  it('buildZoneOutline path mode preserves walked C-shaped outlines and offsets cleanly outward', () => {
     const cShape = [
       { x: 0, y: 0 },
       { x: 100, y: 0 },
@@ -254,10 +254,41 @@ describe('cad-corners', () => {
     ]
     const outline = buildZoneOutline(
       cShape,
-      { ...DEFAULT_ZONE_SETTINGS, shape: 'convex', offset: 0, fillet: 0 },
+      { ...DEFAULT_ZONE_SETTINGS, shape: 'path', offset: 0, fillet: 0 },
       1,
     )
     expect(outline).toEqual(cShape)
+    const grown = buildZoneOutline(
+      cShape,
+      { ...DEFAULT_ZONE_SETTINGS, shape: 'path', offset: 2, fillet: 0 },
+      1,
+    )
+    expect(Math.min(...grown.map((p) => p.x))).toBeCloseTo(-2, 5)
+    expect(Math.max(...grown.map((p) => p.x))).toBeCloseTo(102, 5)
+    expect(grown[3]!.x).toBeCloseTo(22, 5)
+    expect(grown[3]!.y).toBeCloseTo(22, 5)
+  })
+
+  it('buildZoneOutline convex mode fixes out-of-order clicked indent corners via larger-area ring', () => {
+    const clicked = [
+      { x: 35, y: 7.75 },
+      { x: 35, y: 3.25 },
+      { x: 38.5, y: 3.25 },
+      { x: 38.5, y: 7.75 },
+      { x: 35.5, y: 5.5 },
+    ]
+    const outline = buildZoneOutline(
+      clicked,
+      { ...DEFAULT_ZONE_SETTINGS, shape: 'convex', offset: 0, fillet: 0 },
+      1,
+    )
+    expect(outline).toHaveLength(5)
+    const idx = outline.findIndex((p) => p.x === 35.5 && p.y === 5.5)
+    const neighbors = new Set([
+      `${outline[(idx + 4) % 5]!.x},${outline[(idx + 4) % 5]!.y}`,
+      `${outline[(idx + 1) % 5]!.x},${outline[(idx + 1) % 5]!.y}`,
+    ])
+    expect(neighbors).toEqual(new Set(['35,7.75', '35,3.25']))
   })
 
   it('buildZoneOutline presses every walked corner of a narrow notch', () => {

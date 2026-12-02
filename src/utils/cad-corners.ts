@@ -572,6 +572,17 @@ export function orderRing(points: Point[]): Point[] {
   })
 }
 
+function perimeter(points: Point[]): number {
+  let total = 0
+  const n = points.length
+  for (let i = 0; i < n; i++) {
+    const a = points[i]!
+    const b = points[(i + 1) % n]!
+    total += hypot(b.x - a.x, b.y - a.y)
+  }
+  return total
+}
+
 export function buildZoneOutline(
   points: Point[],
   settings: ZoneSettings,
@@ -582,19 +593,30 @@ export function buildZoneOutline(
   let pts = dedupeAdjacent(points)
   if (pts.length < 2) return pts
   if (settings.shape !== 'path' && pts.length >= 3) {
-    // Preserve the walked corner order whenever it already forms a valid simple
-    // polygon (so concave C/U cutouts are not sealed shut). Fall back to angular
-    // ring ordering or concave hull only when corners self-intersect, are
-    // collinear, or lack distinct indices.
+    // In Outer wrap mode, corner indices may reflect click order rather than
+    // perimeter order. Compare the walked sequence against the angular ring
+    // around the centroid and keep the larger-area simple ring (ties to tighter
+    // perimeter), falling back to concave hull only when both are degenerate.
+    // Use shape: 'path' ("Follow order") for deep concave shapes where exact
+    // walked order must be kept even when the centroid lies outside.
+    const ring = orderRing(pts)
     const walkedSimple =
       hasDistinctOrder && isSimplePolygon(pts) && Math.abs(signedArea(pts)) > 1e-9
-    if (!walkedSimple) {
-      const ring = orderRing(pts)
-      if (isSimplePolygon(ring) && Math.abs(signedArea(ring)) > 1e-9) {
+    const ringSimple = isSimplePolygon(ring) && Math.abs(signedArea(ring)) > 1e-9
+    if (walkedSimple && ringSimple) {
+      const walkedArea = Math.abs(signedArea(pts))
+      const ringArea = Math.abs(signedArea(ring))
+      const eps = 1e-9 * Math.max(1, walkedArea + ringArea)
+      if (
+        ringArea > walkedArea + eps ||
+        (Math.abs(ringArea - walkedArea) <= eps && perimeter(ring) < perimeter(pts))
+      ) {
         pts = ring
-      } else {
-        pts = concaveHull(pts, CONCAVE_MAX_EDGE_UNITS * MM_PER_UNIT * mmToPx)
       }
+    } else if (ringSimple) {
+      pts = ring
+    } else if (!walkedSimple) {
+      pts = concaveHull(pts, CONCAVE_MAX_EDGE_UNITS * MM_PER_UNIT * mmToPx)
     }
   }
   const offsetPx = settings.offset * mmToPx
