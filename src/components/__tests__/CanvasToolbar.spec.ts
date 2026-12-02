@@ -206,7 +206,7 @@ describe('CanvasToolbar', () => {
       globalThis.ResizeObserver = OrigResizeObserver
     })
 
-    it('switches to 2-column mode at default 530px height and keeps all controls accessible', async () => {
+    it('stays 1-column at default 530px height and switches to 2-column when shorter', async () => {
       let observerCallback: ResizeObserverCallback | null = null
       globalThis.ResizeObserver = class MockResizeObserver implements ResizeObserver {
         constructor(cb: ResizeObserverCallback) {
@@ -233,15 +233,15 @@ describe('CanvasToolbar', () => {
 
       await triggerHeight(530)
       expect(wrapper.find('[data-testid="canvas-toolbar"]').attributes('style')).toContain(
-        'width: 140px',
+        'width: 70px',
       )
       expect(wrapper.find('button[title="Extra Tools"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="toolbar-undo"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="toolbar-redo"]').exists()).toBe(true)
 
-      await triggerHeight(700)
+      await triggerHeight(420)
       expect(wrapper.find('[data-testid="canvas-toolbar"]').attributes('style')).toContain(
-        'width: 70px',
+        'width: 140px',
       )
       expect(wrapper.find('button[title="Extra Tools"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="toolbar-undo"]').exists()).toBe(true)

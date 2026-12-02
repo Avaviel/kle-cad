@@ -332,9 +332,10 @@ const executeExtraTool = (tool: ExtraTool) => {
 }
 
 onMounted(() => {
-  // Single-column layout needs ~670px to fit Edit, Modules, Tools, and History
-  // without clipping. Switch to 2-column mode whenever the container is shorter.
-  const SINGLE_COLUMN_MIN_HEIGHT = 680
+  // Compact single-column layout fits Edit, Modules, Tools, and History under
+  // ~480px so the default 530px editor stays 1-column (70px) with no clipping.
+  // Switch to 2-column mode only when resized shorter than 500px.
+  const SINGLE_COLUMN_MIN_HEIGHT = 500
   const updateColumns = (availableHeight: number) => {
     if (availableHeight > 0 && availableHeight < SINGLE_COLUMN_MIN_HEIGHT) {
       toolbarColumns.value = 2
@@ -377,8 +378,8 @@ onUnmounted(() => {
 .toolbar-content {
   display: grid;
   grid-auto-rows: min-content;
-  gap: 16px 20px;
-  padding: 16px 10px;
+  gap: 8px 16px;
+  padding: 8px 5px;
   align-content: start;
   justify-items: center;
 }
@@ -387,24 +388,25 @@ onUnmounted(() => {
 .column-1-wrapper {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
   align-items: center;
 }
 
 .toolbar-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   align-items: center;
   width: 60px;
 }
 
 .section-label {
   font-size: 10px;
+  line-height: 1.1;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  margin-bottom: 2px;
+  margin-bottom: 0;
   text-align: center;
   width: 100%;
 }
@@ -413,14 +415,14 @@ onUnmounted(() => {
 .tool-buttons {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   align-items: center;
   width: 100%;
 }
 
 .tool-button {
   width: 38px;
-  height: 38px;
+  height: 32px;
   border: 1px solid var(--bs-border-color);
   border-radius: 6px;
   background-color: var(--bs-body-bg);
@@ -478,8 +480,8 @@ onUnmounted(() => {
 }
 
 .dropdown-btn {
-  height: 16px;
-  max-height: 16px;
+  height: 14px;
+  max-height: 14px;
   border-radius: 0px 0px 6px 6px;
   border-top: none;
 }

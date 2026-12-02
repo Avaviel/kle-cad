@@ -30,7 +30,7 @@ test.describe('Keyboard Layout Editor', () => {
   test('should load the application', async ({ page }) => {
     const editor = new KeyboardEditorPage(page)
 
-    await expect(page.locator('h1')).toContainText('Keyboard Layout Editor NG')
+    await expect(page.locator('h1')).toContainText('KLE-CAD')
     // Check that main components are loaded
     await editor.canvas.expectVisible()
   })

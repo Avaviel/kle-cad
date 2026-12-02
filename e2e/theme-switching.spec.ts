@@ -15,7 +15,7 @@ test.describe('Theme switching functionality', () => {
     })
 
     // Wait for the app to load
-    await page.waitForSelector('h1:has-text("Keyboard Layout Editor NG")', { timeout: 10000 })
+    await page.waitForSelector('h1:has-text("KLE-CAD")', { timeout: 10000 })
 
     // Initialize helpers
     waitHelpers = new WaitHelpers(page)
@@ -74,7 +74,7 @@ test.describe('Theme switching functionality', () => {
 
     // Reload the page
     await page.reload()
-    await page.waitForSelector('h1:has-text("Keyboard Layout Editor NG")', { timeout: 10000 })
+    await page.waitForSelector('h1:has-text("KLE-CAD")', { timeout: 10000 })
     await theme.getToggleButton().waitFor({ state: 'visible' })
 
     // Re-initialize helpers after reload

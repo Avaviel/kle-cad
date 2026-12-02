@@ -7,7 +7,7 @@ test('application loads correctly', async ({ page }) => {
   await editor.goto()
 
   // Check if the page loads without JavaScript errors
-  await expect(page.locator('h1')).toContainText('Keyboard Layout Editor NG')
+  await expect(page.locator('h1')).toContainText('KLE-CAD')
 
   // Check if main components are rendered using centralized selectors
   await expect(page.locator(SELECTORS.PANELS.TOOLBAR_CONTAINER)).toBeVisible()
