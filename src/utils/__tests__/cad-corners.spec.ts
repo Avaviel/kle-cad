@@ -18,37 +18,76 @@ import {
   orderRing,
   parseCornerLegend,
   roundedPolygonCommands,
+  syncCornerFieldsFromLabels,
   usedZones,
   cornersInZone,
   zoneColor,
+  type CadKey,
 } from '../cad-corners'
 
 describe('cad-corners', () => {
-  it('parses Z#.# legends', () => {
+  it('parses Z#.# legends and rejects zone 0', () => {
     expect(parseCornerLegend('Z1.0')).toEqual({ zone: 1, index: 0 })
     expect(parseCornerLegend('z3.12')).toEqual({ zone: 3, index: 12 })
+    expect(parseCornerLegend('Z0.1')).toBeNull()
     expect(parseCornerLegend('Enter')).toBeNull()
   })
 
-  it('identifies corners from _z or legends', () => {
+  it('identifies corners from _z or decal Z#.# legends, not normal switch keys', () => {
     const fromField = new Key()
     applyCornerFields(fromField, 2, 4)
     expect(isCorner(fromField)).toBe(true)
 
-    const fromLegend = new Key()
-    fromLegend.labels[4] = 'Z1.0'
-    expect(isCorner(fromLegend)).toBe(true)
+    const fromDecalLegend = new Key()
+    fromDecalLegend.decal = true
+    fromDecalLegend.labels[4] = 'Z1.0'
+    expect(isCorner(fromDecalLegend)).toBe(true)
+
+    const normalSwitchKey = new Key()
+    normalSwitchKey.decal = false
+    normalSwitchKey.labels[4] = 'Z1.0'
+    expect(isCorner(normalSwitchKey)).toBe(false)
 
     expect(isCorner(new Key())).toBe(false)
   })
 
-  it('hydrates _z/_zi from legends after kle-serial drops them', () => {
-    const key = new Key()
-    key.decal = true
-    key.labels[4] = 'Z6.2'
-    hydrateCorners([key])
-    expect((key as Key & { _z?: number })._z).toBe(6)
-    expect((key as Key & { _zi?: number })._zi).toBe(2)
+  it('hydrates _z/_zi on decal corners without converting normal switch keys', () => {
+    const corner = new Key()
+    corner.decal = true
+    corner.labels[4] = 'Z6.2'
+
+    const normalKey = new Key()
+    normalKey.decal = false
+    normalKey.labels[4] = 'Z1.0'
+
+    hydrateCorners([corner, normalKey])
+
+    expect((corner as CadKey)._z).toBe(6)
+    expect((corner as CadKey)._zi).toBe(2)
+    expect(corner.decal).toBe(true)
+
+    expect((normalKey as CadKey)._z).toBeUndefined()
+    expect((normalKey as CadKey)._zi).toBeUndefined()
+    expect(normalKey.decal).toBe(false)
+  })
+
+  it('syncCornerFieldsFromLabels updates _z/_zi on corner markers but ignores normal keys', () => {
+    const corner = new Key()
+    applyCornerFields(corner, 1, 0)
+    corner.color = zoneColor(1)
+    corner.labels[4] = 'Z2.5'
+
+    expect(syncCornerFieldsFromLabels(corner)).toBe(true)
+    expect((corner as CadKey)._z).toBe(2)
+    expect((corner as CadKey)._zi).toBe(5)
+    expect(corner.color).toBe(zoneColor(2))
+
+    const normalKey = new Key()
+    normalKey.decal = false
+    normalKey.labels[4] = 'Z1.0'
+    expect(syncCornerFieldsFromLabels(normalKey)).toBe(false)
+    expect((normalKey as CadKey)._z).toBeUndefined()
+    expect(normalKey.decal).toBe(false)
   })
 
   it('assigns next index and zone', () => {
@@ -63,14 +102,17 @@ describe('cad-corners', () => {
     expect(cornersInZone([a, b], 2)).toBe(0)
   })
 
-  it('injects _z/_zi onto compact KLE next to Z#.# legends', () => {
+  it('injects _z/_zi onto compact KLE only for decal Z#.# keys', () => {
     const injected = injectCadCornerProps([
       { name: 'desk' },
-      [{ d: true, w: 0.5, h: 0.5 }, 'Z1.0', 'A'],
+      [{ d: true, w: 0.5, h: 0.5 }, 'Z1.0', 'Z1.1', { c: '#cccccc' }, 'Z2.0'],
     ]) as unknown[]
     const row = injected[1] as unknown[]
     expect(row[0]).toMatchObject({ d: true, _z: 1, _zi: 0 })
     expect(row[1]).toBe('Z1.0')
+    expect(row[2]).toBe('Z1.1')
+    expect(row[3]).toEqual({ c: '#cccccc' })
+    expect(row[4]).toBe('Z2.0')
   })
 
   it('round-trips an optional module name on zone settings', () => {
@@ -118,6 +160,35 @@ describe('cad-corners', () => {
     expect(Math.max(...ys)).toBeGreaterThan(10)
   })
 
+  it('offsetPolygon deduplicates consecutive coincident vertices without a 2x spike', () => {
+    const grown = offsetPolygon(
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 0 }, // duplicate vertex
+        { x: 10, y: 10 },
+        { x: 0, y: 10 },
+        { x: 0, y: 0 }, // wrap-around duplicate
+      ],
+      1,
+    )
+    expect(grown).toHaveLength(4)
+    const coords = new Set(grown.map((pt) => `${Math.round(pt.x)},${Math.round(pt.y)}`))
+    expect(coords).toEqual(new Set(['-1,-1', '11,-1', '11,11', '-1,11']))
+  })
+
+  it('offsetPolygon returns cleanly when deduplication leaves fewer than 3 vertices', () => {
+    const grown = offsetPolygon(
+      [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      5,
+    )
+    expect(grown).toHaveLength(2)
+  })
+
   it('roundedPolygonCommands uses quadratic fillets', () => {
     const cmds = roundedPolygonCommands(
       [
@@ -150,7 +221,7 @@ describe('cad-corners', () => {
     expect(order).toEqual(['0,0', '200,0', '200,100', '100,100', '100,200', '0,200'])
   })
 
-  it('buildZoneOutline convex mode cuts concave corners in like YAKB', () => {
+  it('buildZoneOutline preserves walked L-shape cutouts', () => {
     const outline = buildZoneOutline(
       [
         { x: 0, y: 0 },
@@ -170,9 +241,26 @@ describe('cad-corners', () => {
     )
   })
 
-  it('buildZoneOutline convex mode presses every walked corner in', () => {
-    // Tight 2U-mouth notch: hull heuristics alone spike here, but walked
-    // order is a clean ring so every corner lands on the outline.
+  it('buildZoneOutline preserves walked C-shaped and U-shaped outlines without sealing the opening', () => {
+    const cShape = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 20 },
+      { x: 20, y: 20 },
+      { x: 20, y: 80 },
+      { x: 100, y: 80 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 },
+    ]
+    const outline = buildZoneOutline(
+      cShape,
+      { ...DEFAULT_ZONE_SETTINGS, shape: 'convex', offset: 0, fillet: 0 },
+      1,
+    )
+    expect(outline).toEqual(cShape)
+  })
+
+  it('buildZoneOutline presses every walked corner of a narrow notch', () => {
     const walked = [
       [0, 0],
       [1, 0],
@@ -188,12 +276,10 @@ describe('cad-corners', () => {
       { ...DEFAULT_ZONE_SETTINGS, shape: 'convex', offset: 0, fillet: 0 },
       1,
     )
-    expect(outline.map((p) => `${p.x},${p.y}`)).toEqual(
-      walked.map((p) => `${p.x},${p.y}`),
-    )
+    expect(outline.map((p) => `${p.x},${p.y}`)).toEqual(walked.map((p) => `${p.x},${p.y}`))
   })
 
-  it('buildZoneOutline convex mode wraps self-crossing walked order', () => {
+  it('buildZoneOutline wraps self-crossing walked order', () => {
     const outline = buildZoneOutline(
       [
         { x: 0, y: 0 },
@@ -206,6 +292,32 @@ describe('cad-corners', () => {
     )
     expect(outline).toHaveLength(4)
     expect(isSimplePolygon(outline)).toBe(true)
+    const coords = new Set(outline.map((pt) => `${pt.x},${pt.y}`))
+    expect(coords).toEqual(new Set(['0,0', '10,10', '10,0', '0,10']))
+  })
+
+  it('buildZoneOutline uses angular ring ordering when corners lack distinct indices', () => {
+    const unordered = [
+      { x: 35, y: 7.75 },
+      { x: 35, y: 3.25 },
+      { x: 38.5, y: 3.25 },
+      { x: 38.5, y: 7.75 },
+      { x: 35.5, y: 5.5 },
+    ]
+    const outline = buildZoneOutline(
+      unordered,
+      { ...DEFAULT_ZONE_SETTINGS, shape: 'convex', offset: 0, fillet: 0 },
+      1,
+      false,
+    )
+    expect(outline).toHaveLength(5)
+    const mid = outline.findIndex((pt) => pt.x === 35.5 && pt.y === 5.5)
+    expect(mid).toBeGreaterThanOrEqual(0)
+    const neighbours = new Set([
+      `${outline[(mid + outline.length - 1) % outline.length]!.x},${outline[(mid + outline.length - 1) % outline.length]!.y}`,
+      `${outline[(mid + 1) % outline.length]!.x},${outline[(mid + 1) % outline.length]!.y}`,
+    ])
+    expect(neighbours).toEqual(new Set(['35,7.75', '35,3.25']))
   })
 
   it('buildZoneOutline applies default offset in px', () => {
@@ -223,8 +335,7 @@ describe('cad-corners', () => {
     expect(Math.min(...outline.map((p) => p.x))).toBeLessThan(0)
   })
 
-  it('orderRing sorts click order into a perimeter ring', () => {
-    // Zone-4-like: corners clicked BL, TL, TR, BR, then a mid-left indent.
+  it('orderRing sorts arbitrary corner points into a perimeter ring', () => {
     const clicked: ({ x: number; y: number } & { zi: number })[] = [
       { x: 35, y: 7.75, zi: 0 },
       { x: 35, y: 3.25, zi: 1 },
@@ -232,50 +343,9 @@ describe('cad-corners', () => {
       { x: 38.5, y: 7.75, zi: 3 },
       { x: 35.5, y: 5.5, zi: 4 },
     ]
-    expect(orderRing(clicked).map((pt) => (pt as typeof clicked[number]).zi)).toEqual([1, 2, 3, 0, 4])
-  })
-
-  it('buildZoneOutline follows the larger-area ring, not click order', () => {
-    // Same corners: walked _zi order slashes the indent across the bottom,
-    // but the position-derived ring puts it on the side it was placed on.
-    const clicked = [
-      { x: 35, y: 7.75 },
-      { x: 35, y: 3.25 },
-      { x: 38.5, y: 3.25 },
-      { x: 38.5, y: 7.75 },
-      { x: 35.5, y: 5.5 },
-    ]
-    const outline = buildZoneOutline(
-      clicked,
-      { ...DEFAULT_ZONE_SETTINGS, shape: 'convex', offset: 0, fillet: 0 },
-      1,
-    )
-    expect(outline).toHaveLength(5)
-    const at = (x: number, y: number) => outline.findIndex((pt) => pt.x === x && pt.y === y)
-    const mid = at(35.5, 5.5)
-    expect(mid).toBeGreaterThanOrEqual(0)
-    const neighbours = new Set([
-      `${outline[(mid + outline.length - 1) % outline.length]!.x},${outline[(mid + outline.length - 1) % outline.length]!.y}`,
-      `${outline[(mid + 1) % outline.length]!.x},${outline[(mid + 1) % outline.length]!.y}`,
+    expect(orderRing(clicked).map((pt) => (pt as (typeof clicked)[number]).zi)).toEqual([
+      1, 2, 3, 0, 4,
     ])
-    expect(neighbours).toEqual(new Set(['35,7.75', '35,3.25']))
-  })
-
-  it('buildZoneOutline keeps every corner of a self-crossing click order', () => {
-    const outline = buildZoneOutline(
-      [
-        { x: 0, y: 0 },
-        { x: 10, y: 10 },
-        { x: 10, y: 0 },
-        { x: 0, y: 10 },
-      ],
-      { ...DEFAULT_ZONE_SETTINGS, shape: 'convex', offset: 0, fillet: 0 },
-      1,
-    )
-    expect(outline).toHaveLength(4)
-    expect(isSimplePolygon(outline)).toBe(true)
-    const coords = new Set(outline.map((pt) => `${pt.x},${pt.y}`))
-    expect(coords).toEqual(new Set(['0,0', '10,10', '10,0', '0,10']))
   })
 
   it('buildZoneOutline survives degenerate collinear corners via the hull', () => {
@@ -298,9 +368,6 @@ describe('cad-corners', () => {
   })
 
   it('offsetPolygon caps needle miters at 2x the offset', () => {
-    // 19-degree apex: a raw miter would spike 6x the offset off the tip.
-    // One uniform rule (no join threshold): cap every miter at 2x so
-    // near-identical corners on either side of a dip render the same.
     const grown = offsetPolygon(
       [
         { x: 0, y: 0 },
@@ -334,9 +401,7 @@ describe('cad-corners', () => {
     expect(coords).toEqual(new Set(['-1,-1', '11,-1', '11,11', '-1,11']))
   })
 
-  it('offsetPolygon renders both dip mouths the same way', () => {
-    // Dip mouth corners at 57 and 63 degrees: near-identical corners
-    // must take the same join, not round one side and miter the other.
+  it('offsetPolygon treats symmetric dip mouths identically', () => {
     const ring = [
       { x: 20.25, y: 1.0 },
       { x: 21.25, y: 1.5 },
@@ -346,7 +411,6 @@ describe('cad-corners', () => {
       { x: 20.25, y: 5.25 },
     ]
     const grown = offsetPolygon(ring, 16 / 19.05)
-    // One vertex per corner: no arc fan-out on either mouth.
     expect(grown).toHaveLength(6)
     const nearest = (x: number, y: number) =>
       grown.reduce((best, pt) => Math.min(best, Math.hypot(pt.x - x, pt.y - y)), Infinity)

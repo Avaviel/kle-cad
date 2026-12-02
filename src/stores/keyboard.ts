@@ -30,14 +30,18 @@ import {
 } from '../utils/array-helpers'
 import { getSerializedData as getSerializedDataUtil } from '../utils/serialization'
 import {
+  applyCornerFields,
+  cornerLabel,
   cornerLabelsFor,
   CORNER_ZONE_CHOICES,
   ensureZoneMeta,
   getCornerZone,
   hydrateCorners,
+  injectCadCornerProps,
   isCorner,
   nextCornerIndex,
   nextNewZone,
+  parseCornerLegend,
   pruneOrphanedZones,
   usedZones,
   zoneColor,
@@ -505,7 +509,7 @@ export const useKeyboardStore = defineStore('keyboard', () => {
     try {
       const tempKeyboard = new Keyboard()
       tempKeyboard.keys = selectedKeys.value
-      const rawKleData = JSON.stringify(Serial.serialize(tempKeyboard))
+      const rawKleData = JSON.stringify(injectCadCornerProps(Serial.serialize(tempKeyboard)))
 
       // Try modern Clipboard API first
       if (navigator.clipboard && window.isSecureContext) {
@@ -547,7 +551,7 @@ export const useKeyboardStore = defineStore('keyboard', () => {
     try {
       const tempKeyboard = new Keyboard()
       tempKeyboard.keys = selectedKeys.value
-      const rawKleData = JSON.stringify(Serial.serialize(tempKeyboard))
+      const rawKleData = JSON.stringify(injectCadCornerProps(Serial.serialize(tempKeyboard)))
 
       // Try modern Clipboard API first
       if (navigator.clipboard && window.isSecureContext) {
@@ -591,10 +595,30 @@ export const useKeyboardStore = defineStore('keyboard', () => {
       const keyboard = Serial.deserialize(kleArray)
 
       if (keyboard && keyboard.keys && keyboard.keys.length > 0) {
+        hydrateCorners(keyboard.keys)
         // Use system clipboard data at original positions
         const pastedKeys = keyboard.keys.map((key) => ({
           ...key,
         }))
+
+        // Assign fresh corner indices on paste so duplicated corners stay ordered
+        // without colliding with existing corners in the same module.
+        const workingKeys = [...keys.value]
+        for (const pasted of pastedKeys) {
+          if (!isCorner(pasted)) continue
+          const zone = getCornerZone(pasted)
+          const nextIdx = nextCornerIndex(workingKeys, zone)
+          applyCornerFields(pasted, zone, nextIdx)
+          const labelIdx = (pasted.labels || []).findIndex((l) => parseCornerLegend(l) != null)
+          if (labelIdx >= 0) {
+            pasted.labels = [...pasted.labels] as typeof pasted.labels
+            pasted.labels[labelIdx] = cornerLabel(zone, nextIdx)
+          } else {
+            pasted.labels = cornerLabelsFor(zone, nextIdx)
+          }
+          ensureZoneMeta(metadata.value, zone)
+          workingKeys.push(pasted)
+        }
 
         keys.value.push(...pastedKeys)
         selectedKeys.value = pastedKeys

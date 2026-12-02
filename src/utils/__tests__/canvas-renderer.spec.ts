@@ -991,4 +991,51 @@ describe('CanvasRenderer', () => {
       expect(mockContext.lineWidth).toBe(0.5)
     })
   })
+
+  describe('zone outlines with custom key spacing', () => {
+    const makeCorner = (x: number, y: number, zone: number, index: number): Key => {
+      const k = new Key()
+      k.x = x
+      k.y = y
+      k.width = 0.5
+      k.height = 0.5
+      k.width2 = 0.5
+      k.height2 = 0.5
+      k.decal = true
+      k.labels[4] = `Z${zone}.${index}`
+      ;(k as Key & { _z?: number; _zi?: number })._z = zone
+      ;(k as Key & { _z?: number; _zi?: number })._zi = index
+      return k
+    }
+
+    it('uses metadata.spacing_x and spacing_y when computing outline offsets', () => {
+      const corners = [
+        makeCorner(0, 0, 1, 0),
+        makeCorner(2, 0, 1, 1),
+        makeCorner(2, 2, 1, 2),
+        makeCorner(0, 2, 1, 3),
+      ]
+      const chocMeta = new KeyboardMetadata()
+      chocMeta.spacing_x = 18
+      chocMeta.spacing_y = 17
+      ;(chocMeta as KeyboardMetadata & { _zones?: Record<string, unknown> })._zones = {
+        '1': { offset: 18, fillet: 0, shape: 'convex' },
+      }
+
+      const chocPoints = renderer.collectZoneOutlinePoints(corners, chocMeta)
+      expect(chocPoints).toHaveLength(4)
+
+      // Offset of 18mm at spacing_x=18 is exactly 1U = 54px horizontally,
+      // and at spacing_y=17 is 18/17 U = 54 * 18 / 17 px vertically.
+      const xs = chocPoints.map((p) => p.x)
+      const ys = chocPoints.map((p) => p.y)
+      const baseWidthPx = 2 * 54
+      const baseHeightPx = 2 * 54
+      expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(baseWidthPx + 2 * 54, 4)
+      expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(
+        baseHeightPx + 2 * ((18 / 17) * 54),
+        4,
+      )
+    })
+  })
 })

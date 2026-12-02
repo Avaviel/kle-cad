@@ -142,4 +142,25 @@ describe('CAD desk extras vs kle-serial2', () => {
 
     expect((store.metadata as { _zones?: Record<string, unknown> })._zones).toBeUndefined()
   })
+
+  it('preserves _z and assigns fresh nextCornerIndex when pasting copied corners', () => {
+    const store = useKeyboardStore()
+    store.clearLayout()
+    store.addCorner(3)
+    store.addCorner(3)
+    expect(store.keys).toHaveLength(2)
+
+    const copiedPayload = JSON.stringify(store.getSerializedData('kle'))
+    const ok = store.handleSystemClipboardData(copiedPayload)
+    expect(ok).toBe(true)
+    expect(store.keys).toHaveLength(4)
+
+    const indices = store.keys
+      .filter((k) => (k as { _z?: number })._z === 3)
+      .map((k) => (k as { _zi?: number })._zi)
+      .sort((a, b) => (a ?? 0) - (b ?? 0))
+    expect(indices).toEqual([0, 1, 2, 3])
+    expect(store.keys[2]!.labels[4]).toBe('Z3.2')
+    expect(store.keys[3]!.labels[4]).toBe('Z3.3')
+  })
 })

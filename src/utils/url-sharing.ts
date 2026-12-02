@@ -1,6 +1,7 @@
 import * as LZString from 'lz-string'
 import { Serial, Keyboard } from '@adamws/kle-serial'
 import { parseErgogenConfig } from './ergogen-loader'
+import { hydrateCorners, injectCadCornerProps } from './cad-corners'
 
 /**
  * Result of ergogen URL extraction
@@ -14,8 +15,8 @@ export interface ErgogenUrlData {
  */
 export function encodeLayoutToUrl(keyboard: Keyboard): string {
   try {
-    // Use KLE's standard serialization format which is much more compact
-    const kleData = Serial.serialize(keyboard)
+    // Use KLE's standard serialization format and preserve CAD corner metadata
+    const kleData = injectCadCornerProps(Serial.serialize(keyboard))
     const json = JSON.stringify(kleData)
     const compressed = LZString.compressToEncodedURIComponent(json)
     return compressed
@@ -48,8 +49,9 @@ export function decodeLayoutFromUrl(encodedData: string): Keyboard {
       throw new Error('Invalid KLE layout data structure')
     }
 
-    // Deserialize using KLE's standard format
+    // Deserialize using KLE's standard format and hydrate CAD corner fields
     const keyboard = Serial.deserialize(kleData)
+    hydrateCorners(keyboard.keys)
 
     return keyboard
   } catch (error) {
@@ -239,8 +241,9 @@ export async function fetchGistLayout(gistId: string): Promise<Keyboard> {
       throw new Error('Invalid KLE layout data structure - expected array format')
     }
 
-    // Deserialize using KLE's standard format
+    // Deserialize using KLE's standard format and hydrate CAD corner fields
     const keyboard = Serial.deserialize(kleData)
+    hydrateCorners(keyboard.keys)
 
     return keyboard
   } catch (error) {

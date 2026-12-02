@@ -10,7 +10,7 @@ export interface ZoneSettings {
   fillet: number
   offset: number
   shape: ZoneShape
-  /** Optional label for this plate island. Omitted from JSON when blank. */
+  /** Optional label for this plate module. Omitted from JSON when blank. */
   name?: string
 }
 
@@ -35,12 +35,17 @@ export function cornerLabel(zone: number, index: number): string {
   return `Z${zone}.${index}`
 }
 
-export function parseCornerLegend(text: string | undefined | null): { zone: number; index: number } | null {
+export function parseCornerLegend(
+  text: string | undefined | null,
+): { zone: number; index: number } | null {
   const match = String(text || '')
     .trim()
     .match(CORNER_LEGEND)
   if (!match) return null
-  return { zone: parseInt(match[1]!, 10), index: parseInt(match[2]!, 10) }
+  const zone = parseInt(match[1]!, 10)
+  const index = parseInt(match[2]!, 10)
+  if (zone < 1) return null
+  return { zone, index }
 }
 
 export function parseCornerLabel(key: Key): { zone: number; index: number } | null {
@@ -48,6 +53,7 @@ export function parseCornerLabel(key: Key): { zone: number; index: number } | nu
   if ((cad._z || 0) > 0) {
     return { zone: cad._z as number, index: cad._zi || 0 }
   }
+  if (!key.decal) return null
   for (const label of key.labels || []) {
     const parsed = parseCornerLegend(label)
     if (parsed) return parsed
@@ -68,7 +74,7 @@ export function getCornerIndex(key: Key): number {
 }
 
 export function zoneColor(zone: number): string {
-  const i = (((zone || 1) - 1) % ZONE_PALETTE.length + ZONE_PALETTE.length) % ZONE_PALETTE.length
+  const i = ((((zone || 1) - 1) % ZONE_PALETTE.length) + ZONE_PALETTE.length) % ZONE_PALETTE.length
   return ZONE_PALETTE[i]!
 }
 
@@ -121,8 +127,8 @@ export function applyCornerFields(key: Key, zone: number, index: number): void {
 }
 
 /**
- * After kle-serial2 load (which drops _z/_zi), restore them from Z#.# legends
- * so the editor can treat CAD-desk corners as corners.
+ * Restore _z/_zi on decal corner keys after kle-serial2 deserialization, which
+ * strips unknown per-key properties. Normal (non-decal) switch keys are left alone.
  */
 export function hydrateCorners(keys: Key[]): void {
   for (const key of keys) {
@@ -130,6 +136,31 @@ export function hydrateCorners(keys: Key[]): void {
     if (!parsed) continue
     applyCornerFields(key, parsed.zone, parsed.index)
   }
+}
+
+/**
+ * Keep _z/_zi (and default module color) in sync when editing a corner marker's
+ * Z#.# legend. Never converts regular non-decal switch keys into corners.
+ */
+export function syncCornerFieldsFromLabels(key: Key): boolean {
+  const cad = key as CadKey
+  const prevZone = cad._z || 0
+  const prevIndex = cad._zi || 0
+  if (prevZone <= 0 && !key.decal) return false
+  for (const label of key.labels || []) {
+    const parsed = parseCornerLegend(label)
+    if (parsed) {
+      const changed = parsed.zone !== prevZone || parsed.index !== prevIndex
+      cad._z = parsed.zone
+      cad._zi = parsed.index
+      key.decal = true
+      if (prevZone > 0 && parsed.zone !== prevZone && key.color === zoneColor(prevZone)) {
+        key.color = zoneColor(parsed.zone)
+      }
+      return changed
+    }
+  }
+  return false
 }
 
 export function ensureZoneMeta(meta: KeyboardMetadata, zone: number): void {
@@ -163,8 +194,8 @@ export function pruneOrphanedZones(keys: Key[], meta: KeyboardMetadata): void {
 }
 
 /**
- * kle-serial2 will not emit _z/_zi. After compact serialize, stamp them onto
- * the property object that precedes each Z#.# legend so Copy/YACB get typed fields.
+ * Stamp _z/_zi onto the property object preceding each decal Z#.# legend after
+ * kle-serial2 serialization (which omits unknown per-key properties).
  */
 export function injectCadCornerProps(data: unknown): unknown {
   if (!Array.isArray(data)) return data
@@ -180,12 +211,15 @@ export function injectCadCornerProps(data: unknown): unknown {
         const parsed = parseCornerLegend(item)
         if (parsed) {
           const prev = out[out.length - 1]
-          if (prev && typeof prev === 'object' && !Array.isArray(prev)) {
+          if (
+            prev &&
+            typeof prev === 'object' &&
+            !Array.isArray(prev) &&
+            (prev as Record<string, unknown>).d === true
+          ) {
             const rec = prev as Record<string, unknown>
             if (rec._z == null) rec._z = parsed.zone
             if (rec._zi == null) rec._zi = parsed.index
-          } else {
-            out.push({ _z: parsed.zone, _zi: parsed.index })
           }
         }
         out.push(item)
@@ -223,7 +257,7 @@ function cross(o: Point, a: Point, b: Point): number {
   return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
 }
 
-/** Andrew's monotone chain. Clockwise or counter-clockwise depending on input; we CCW-normalize after. */
+/** Andrew's monotone chain convex hull. */
 export function convexHull(points: Point[]): Point[] {
   if (points.length <= 2) return points.slice()
   const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y)
@@ -248,7 +282,6 @@ export function convexHull(points: Point[]): Point[] {
 }
 
 const MM_PER_UNIT = 19.05
-/** YACB only splits hull edges at least this long (KLE units) when conforming. */
 const CONCAVE_MAX_EDGE_UNITS = 3
 
 function uniquePoints(points: Point[], eps: number): Point[] {
@@ -263,6 +296,32 @@ function uniquePoints(points: Point[], eps: number): Point[] {
       })
     ) {
       out.push(p)
+    }
+  }
+  return out
+}
+
+function dedupeAdjacent(points: Point[], eps = 1e-9): Point[] {
+  const epsSq = eps * eps
+  const out: Point[] = []
+  for (const pt of points) {
+    const prev = out[out.length - 1]
+    if (prev) {
+      const dx = pt.x - prev.x
+      const dy = pt.y - prev.y
+      if (dx * dx + dy * dy <= epsSq) continue
+    }
+    out.push(pt)
+  }
+  while (out.length > 1) {
+    const first = out[0]!
+    const last = out[out.length - 1]!
+    const dx = first.x - last.x
+    const dy = first.y - last.y
+    if (dx * dx + dy * dy <= epsSq) {
+      out.pop()
+    } else {
+      break
     }
   }
   return out
@@ -283,16 +342,13 @@ function pointInPoly(p: Point, poly: Point[]): boolean {
 }
 
 /**
- * YACB-compatible concave hull: start from the convex hull, then splice
- * walked-in corners back onto the long edges they sit behind. Same insertion
- * rules as YACB's PlateBuilder so the overlay previews the DXF outline.
- * maxEdge is in the same units as the points.
+ * Concave hull: starts from the convex hull (keeping collinear perimeter points)
+ * and splices interior corners onto long edges (>= maxEdge) they sit behind.
  */
 export function concaveHull(points: Point[], maxEdge: number): Point[] {
   const pxPerUnit = maxEdge / CONCAVE_MAX_EDGE_UNITS
   const deduped = uniquePoints(points, 0.02 * pxPerUnit)
   if (deduped.length <= 2 || !(maxEdge > 0)) return convexHull(deduped)
-  // YACB-style hull: keep collinear edge points (`< 0`), unlike convexHull above.
   const sorted = [...deduped].sort((a, b) => a.x - b.x || a.y - b.y)
   const build = (list: Point[]): Point[] => {
     const hull: Point[] = []
@@ -369,21 +425,22 @@ function hypot(x: number, y: number): number {
 }
 
 /**
- * Parallel-offset a closed polygon. Positive distance grows the silhouette
- * (away from the interior). Used so the dashed overlay sits outside the keys
- * the way zone offset mm does in YACB.
+ * Parallel-offset a closed polygon. Positive distance expands outward.
+ * Consecutive coincident vertices are removed first to avoid degenerate normals,
+ * and acute miters are uniformly capped at 2x the offset distance.
  */
 export function offsetPolygon(points: Point[], distance: number): Point[] {
-  const n = points.length
-  if (n < 3 || distance === 0) return points.slice()
-  const area = signedArea(points)
-  // Canvas y-down: positive area → left-of-edge points inward, so outward is the right normal.
+  const clean = dedupeAdjacent(points)
+  const n = clean.length
+  if (n < 3 || distance === 0) return clean.slice()
+  const area = signedArea(clean)
+  // Canvas y-down: positive area means left-of-edge points inward, so outward is the right normal.
   const outwardSign = area >= 0 ? 1 : -1
   const out: Point[] = []
   for (let i = 0; i < n; i++) {
-    const prev = points[(i + n - 1) % n]!
-    const cur = points[i]!
-    const next = points[(i + 1) % n]!
+    const prev = clean[(i + n - 1) % n]!
+    const cur = clean[i]!
+    const next = clean[(i + 1) % n]!
     const inDx = cur.x - prev.x
     const inDy = cur.y - prev.y
     const outDx = next.x - cur.x
@@ -403,11 +460,6 @@ export function offsetPolygon(points: Point[], distance: number): Point[] {
     }
     bx /= bLen
     by /= bLen
-    // One uniform rule, no join threshold: miter every corner, capped
-    // at 2x the offset. A threshold (bevel/round past some angle) makes
-    // near-identical corners straddling it render differently; a cap
-    // keeps them continuous and symmetric while bounding spikes.
-    // Mirrored in YACB's offsetPolygon so DXF matches the overlay.
     const cosRaw = bx * n1x + by * n1y
     const miterLen = Math.abs(distance) / Math.max(cosRaw, 1e-9)
     const capped = Math.min(miterLen, 2 * Math.abs(distance))
@@ -422,22 +474,23 @@ export type PathCmd =
   | { type: 'line'; x: number; y: number }
   | { type: 'quad'; cx: number; cy: number; x: number; y: number }
 
-/** Quadratic fillets at each vertex. radius 0 is a sharp closed polygon. */
+/** Quadratic fillets at each vertex. Radius <= 0 produces a sharp closed polygon. */
 export function roundedPolygonCommands(points: Point[], radius: number): PathCmd[] {
-  const n = points.length
+  const clean = dedupeAdjacent(points)
+  const n = clean.length
   if (n < 2) return []
-  if (n === 2 || radius <= 0.5) {
-    const cmds: PathCmd[] = [{ type: 'move', x: points[0]!.x, y: points[0]!.y }]
+  if (n === 2 || radius <= 1e-6) {
+    const cmds: PathCmd[] = [{ type: 'move', x: clean[0]!.x, y: clean[0]!.y }]
     for (let i = 1; i < n; i++) {
-      cmds.push({ type: 'line', x: points[i]!.x, y: points[i]!.y })
+      cmds.push({ type: 'line', x: clean[i]!.x, y: clean[i]!.y })
     }
     return cmds
   }
   const cmds: PathCmd[] = []
   for (let i = 0; i < n; i++) {
-    const prev = points[(i + n - 1) % n]!
-    const cur = points[i]!
-    const next = points[(i + 1) % n]!
+    const prev = clean[(i + n - 1) % n]!
+    const cur = clean[i]!
+    const next = clean[(i + 1) % n]!
     const d1x = cur.x - prev.x
     const d1y = cur.y - prev.y
     const d2x = next.x - cur.x
@@ -486,7 +539,7 @@ function segmentsCross(p1: Point, p2: Point, p3: Point, p4: Point): boolean {
   return false
 }
 
-/** True when the walked corner order forms a non-self-intersecting ring. */
+/** True when the vertex sequence forms a non-self-intersecting ring. */
 export function isSimplePolygon(points: Point[]): boolean {
   const n = points.length
   if (n < 3) return true
@@ -494,7 +547,7 @@ export function isSimplePolygon(points: Point[]): boolean {
     const a1 = points[i]!
     const a2 = points[(i + 1) % n]!
     for (let j = i + 1; j < n; j++) {
-      // Adjacent edges (including the first/last wrap) share a vertex.
+      // Adjacent edges (including first/last wrap) share a vertex.
       if (j === (i + 1) % n || i === (j + 1) % n) continue
       const b1 = points[j]!
       const b2 = points[(j + 1) % n]!
@@ -504,13 +557,7 @@ export function isSimplePolygon(points: Point[]): boolean {
   return true
 }
 
-/**
- * Order corners into a ring by angle around their centroid. Corner _zi
- * values record click order, not ring order, so Outer wrap derives the
- * ring from positions; correct whenever the corners surround their
- * centroid (the usual module outline). Always simplicity-check the
- * result: degenerate sets can still self-overlap.
- */
+/** Sort points into a ring by angle around their centroid. */
 export function orderRing(points: Point[]): Point[] {
   if (points.length < 3) return points.slice()
   const cx = points.reduce((sum, pt) => sum + pt.x, 0) / points.length
@@ -525,42 +572,29 @@ export function orderRing(points: Point[]): Point[] {
   })
 }
 
-function perimeter(points: Point[]): number {
-  let total = 0
-  for (let i = 0; i < points.length; i++) {
-    const a = points[i]!
-    const b = points[(i + 1) % points.length]!
-    total += hypot(b.x - a.x, b.y - a.y)
-  }
-  return total
-}
-
-export function buildZoneOutline(points: Point[], settings: ZoneSettings, mmToPx: number): Point[] {
+export function buildZoneOutline(
+  points: Point[],
+  settings: ZoneSettings,
+  mmToPx: number,
+  hasDistinctOrder = true,
+): Point[] {
   if (points.length < 2) return points.slice()
-  let pts = points.slice()
+  let pts = dedupeAdjacent(points)
+  if (pts.length < 2) return pts
   if (settings.shape !== 'path' && pts.length >= 3) {
-    // Outer wrap derives the ring from corner positions (_zi is click
-    // order, not ring order). A misordered ring cuts area away with
-    // diagonal shortcuts, so the larger-area simple ring wins; ties
-    // (spikes enclose no area) go to the tighter ring. When neither
-    // order forms a clean ring, wrap the extremes like YACB.
-    const ring = orderRing(pts)
-    const walkedSimple = isSimplePolygon(pts)
-    const ringSimple = isSimplePolygon(ring)
-    if (walkedSimple && ringSimple) {
-      const walkedArea = Math.abs(signedArea(pts))
-      const ringArea = Math.abs(signedArea(ring))
-      const eps = 1e-9 * Math.max(1, walkedArea + ringArea)
-      if (
-        ringArea > walkedArea + eps ||
-        (Math.abs(ringArea - walkedArea) <= eps && perimeter(ring) < perimeter(pts))
-      ) {
+    // Preserve the walked corner order whenever it already forms a valid simple
+    // polygon (so concave C/U cutouts are not sealed shut). Fall back to angular
+    // ring ordering or concave hull only when corners self-intersect, are
+    // collinear, or lack distinct indices.
+    const walkedSimple =
+      hasDistinctOrder && isSimplePolygon(pts) && Math.abs(signedArea(pts)) > 1e-9
+    if (!walkedSimple) {
+      const ring = orderRing(pts)
+      if (isSimplePolygon(ring) && Math.abs(signedArea(ring)) > 1e-9) {
         pts = ring
+      } else {
+        pts = concaveHull(pts, CONCAVE_MAX_EDGE_UNITS * MM_PER_UNIT * mmToPx)
       }
-    } else if (ringSimple) {
-      pts = ring
-    } else if (!walkedSimple) {
-      pts = concaveHull(pts, CONCAVE_MAX_EDGE_UNITS * MM_PER_UNIT * mmToPx)
     }
   }
   const offsetPx = settings.offset * mmToPx

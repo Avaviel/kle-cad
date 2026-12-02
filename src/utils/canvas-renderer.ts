@@ -486,10 +486,16 @@ export class CanvasRenderer {
     return { x, y }
   }
 
-  public collectZoneOutlinePoints(
-    keys: Key[],
-    metadata: KeyboardMetadata,
-  ): { x: number; y: number }[] {
+  private getZoneSpacing(metadata: KeyboardMetadata): { spacingX: number; spacingY: number } {
+    const rawX = Number(metadata?.spacing_x)
+    const rawY = Number(metadata?.spacing_y)
+    return {
+      spacingX: Number.isFinite(rawX) && rawX > 0 ? rawX : 19.05,
+      spacingY: Number.isFinite(rawY) && rawY > 0 ? rawY : 19.05,
+    }
+  }
+
+  private buildZoneOutlines(keys: Key[], metadata: KeyboardMetadata) {
     const byZone = new Map<number, { index: number; x: number; y: number }[]>()
     for (const key of keys) {
       if (!isCorner(key)) continue
@@ -500,46 +506,49 @@ export class CanvasRenderer {
       byZone.set(zone, list)
     }
 
-    const mmToPx = this.options.unit / 19.05
-    const points: { x: number; y: number }[] = []
+    const { spacingX, spacingY } = this.getZoneSpacing(metadata)
+    const scaleX = this.options.unit / spacingX
+    const scaleY = this.options.unit / spacingY
+    const outlines: {
+      zone: number
+      settings: ReturnType<typeof getZoneSettings>
+      outlineMm: { x: number; y: number }[]
+      scaleX: number
+      scaleY: number
+    }[] = []
+
     for (const [zone, raw] of byZone) {
       raw.sort((a, b) => a.index - b.index)
       if (raw.length < 2) continue
+      const hasDistinctOrder = new Set(raw.map((p) => p.index)).size === raw.length
       const settings = getZoneSettings(metadata, zone)
-      const outline = buildZoneOutline(
-        raw.map((p) => ({ x: p.x, y: p.y })),
-        settings,
-        mmToPx,
-      )
-      points.push(...outline)
+      const ptsMm = raw.map((p) => ({ x: p.x / scaleX, y: p.y / scaleY }))
+      const outlineMm = buildZoneOutline(ptsMm, settings, 1, hasDistinctOrder)
+      outlines.push({ zone, settings, outlineMm, scaleX, scaleY })
+    }
+    return outlines
+  }
+
+  public collectZoneOutlinePoints(
+    keys: Key[],
+    metadata: KeyboardMetadata,
+  ): { x: number; y: number }[] {
+    const points: { x: number; y: number }[] = []
+    for (const { outlineMm, scaleX, scaleY } of this.buildZoneOutlines(keys, metadata)) {
+      for (const p of outlineMm) {
+        points.push({ x: p.x * scaleX, y: p.y * scaleY })
+      }
     }
     return points
   }
 
   private drawZoneOverlay(keys: Key[], metadata: KeyboardMetadata): void {
-    const byZone = new Map<number, { index: number; x: number; y: number }[]>()
-    for (const key of keys) {
-      if (!isCorner(key)) continue
-      const zone = getCornerZone(key)
-      const center = this.keyCenter(key)
-      const list = byZone.get(zone) || []
-      list.push({ index: getCornerIndex(key), ...center })
-      byZone.set(zone, list)
-    }
-
-    const mmToPx = this.options.unit / 19.05
     const ctx = this.ctx
-    for (const [zone, raw] of byZone) {
-      raw.sort((a, b) => a.index - b.index)
-      if (raw.length < 2) continue
-      const settings = getZoneSettings(metadata, zone)
-      const outline = buildZoneOutline(
-        raw.map((p) => ({ x: p.x, y: p.y })),
-        settings,
-        mmToPx,
-      )
-      const filletPx = settings.fillet * mmToPx
-      const cmds = roundedPolygonCommands(outline, filletPx)
+    for (const { zone, settings, outlineMm, scaleX, scaleY } of this.buildZoneOutlines(
+      keys,
+      metadata,
+    )) {
+      const cmds = roundedPolygonCommands(outlineMm, settings.fillet)
       if (cmds.length === 0) continue
       ctx.save()
       ctx.setLineDash([6, 4])
@@ -547,9 +556,10 @@ export class CanvasRenderer {
       ctx.lineWidth = 2
       ctx.beginPath()
       for (const cmd of cmds) {
-        if (cmd.type === 'move') ctx.moveTo(cmd.x, cmd.y)
-        else if (cmd.type === 'line') ctx.lineTo(cmd.x, cmd.y)
-        else ctx.quadraticCurveTo(cmd.cx, cmd.cy, cmd.x, cmd.y)
+        if (cmd.type === 'move') ctx.moveTo(cmd.x * scaleX, cmd.y * scaleY)
+        else if (cmd.type === 'line') ctx.lineTo(cmd.x * scaleX, cmd.y * scaleY)
+        else
+          ctx.quadraticCurveTo(cmd.cx * scaleX, cmd.cy * scaleY, cmd.x * scaleX, cmd.y * scaleY)
       }
       ctx.closePath()
       ctx.stroke()

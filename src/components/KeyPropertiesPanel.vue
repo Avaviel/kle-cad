@@ -988,6 +988,12 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
+import {
+  ensureZoneMeta,
+  getCornerZone,
+  pruneOrphanedZones,
+  syncCornerFieldsFromLabels,
+} from '@/utils/cad-corners'
 import { useKeyboardStore } from '@/stores/keyboard'
 import { useCharacterPickerStore } from '@/stores/characterPicker'
 import ColorPicker from './ColorPicker.vue'
@@ -1313,9 +1319,21 @@ watch(
 const updateLabel = (index: number) => {
   if (selectedKeys.value.length === 0) return
 
+  let cornerZonesChanged = false
   selectedKeys.value.forEach((key) => {
     key.labels[index] = labels.value[index] || ''
+    if (syncCornerFieldsFromLabels(key)) {
+      cornerZonesChanged = true
+    }
   })
+
+  if (cornerZonesChanged) {
+    for (const key of selectedKeys.value) {
+      const z = getCornerZone(key)
+      if (z > 0) ensureZoneMeta(keyboardStore.metadata, z)
+    }
+    pruneOrphanedZones(keyboardStore.keys, keyboardStore.metadata)
+  }
 
   keyboardStore.saveState()
 }

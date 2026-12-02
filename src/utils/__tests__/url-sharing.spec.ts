@@ -710,4 +710,38 @@ describe('url-sharing', () => {
       })
     })
   })
+
+  describe('CAD corner metadata roundtrip', () => {
+    it('preserves _z, _zi, and _zones across encodeLayoutToUrl / decodeLayoutFromUrl', () => {
+      const kb = new Keyboard()
+      const corner = new Key()
+      corner.x = 1
+      corner.y = 2
+      corner.width = 0.5
+      corner.height = 0.5
+      corner.decal = true
+      corner.labels[4] = 'Z2.3'
+      ;(corner as Key & { _z?: number; _zi?: number })._z = 2
+      ;(corner as Key & { _z?: number; _zi?: number })._zi = 3
+      kb.keys = [corner]
+      ;(kb.meta as KeyboardMetadata & { _zones?: Record<string, unknown> })._zones = {
+        '2': { offset: 14, fillet: 4, shape: 'convex', name: 'Right half' },
+      }
+
+      const encoded = encodeLayoutToUrl(kb)
+      const rawJson = LZString.decompressFromEncodedURIComponent(encoded)
+      expect(rawJson).toContain('"_z":2')
+      expect(rawJson).toContain('"_zi":3')
+
+      const decoded = decodeLayoutFromUrl(encoded)
+      expect(decoded.keys).toHaveLength(1)
+      expect((decoded.keys[0] as Key & { _z?: number })._z).toBe(2)
+      expect((decoded.keys[0] as Key & { _zi?: number })._zi).toBe(3)
+      expect(
+        (decoded.meta as KeyboardMetadata & { _zones?: Record<string, { name?: string }> })._zones?.[
+          '2'
+        ]?.name,
+      ).toBe('Right half')
+    })
+  })
 })
